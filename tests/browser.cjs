@@ -33,6 +33,9 @@ test("edits a DAG, rejects a cycle, and simulates valid stages", async () => {
     await stages.first().getByText("Ready", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Remove Notify owners", exact: true }).click();
     assert.equal(await stages.count(), 3);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: "View execution stages" }).click();
+    assert.equal(await page.locator(":focus").getAttribute("id"), "plan-title");
 
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });

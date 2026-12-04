@@ -19,6 +19,8 @@ CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser.cjs
 
 The browser test covers adding tasks and prerequisites, rejecting a cycle, preserving a valid draft on reload, simulation, removal, keyboard access, and narrow layouts.
 
+The execution-stage shortcut goes straight to the plan on narrow screens. Try adding a dependency from **Package release** to **Fetch source** to see the cycle diagnostic. The builder keeps the last valid graph.
+
 ## Scheduling model
 
 Kahn's algorithm groups tasks into stages. An edge means the prerequisite must finish before the dependent task can enter a stage. A DFS reports a path when a graph contains a cycle. Both traverse the graph in O(V + E) time and O(V + E) space. The builder supports up to 50 tasks and 200 relationships. Workflows save to this browser's local storage, and each accepted edit resets simulation progress.
