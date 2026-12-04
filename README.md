@@ -1,14 +1,30 @@
-# FlowEngine
+# FlowEngine workflow builder
 
-A dependency-driven workflow orchestration project.
+FlowEngine's browser builder lets you create tasks, set prerequisites, inspect parallel groups, and simulate completion one stage at a time. The default example runs tests and builds an application in parallel after fetching source, then packages the release.
 
-## Architecture direction
-Java and Spring Boot for orchestration, PostgreSQL for durable workflow state, RabbitMQ for task delivery, gRPC for worker communication and Docker for local infrastructure.
+## Run and verify
 
-## Delivery milestones
-1. Validate directed acyclic workflow graphs and compute execution stages.
-2. Implement task scheduling and persistent execution state.
-3. Add workers, retry policies and idempotency.
-4. Test failure recovery and document performance measurements.
+From the repository root:
 
-This repository is at the design stage. Distributed execution and fault-tolerance features are not yet verified. A browser prototype will be labeled separately from the distributed runtime.
+```sh
+node --test tests/graph.test.mjs
+python3 -m http.server 3004 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:3004/`. With Playwright available to Node and the server running:
+
+```sh
+CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser.cjs
+```
+
+The browser test covers adding tasks and prerequisites, rejecting a cycle, preserving a valid draft on reload, simulation, removal, keyboard access, and narrow layouts.
+
+## Scheduling model
+
+Kahn's algorithm groups tasks into stages. An edge means the prerequisite must finish before the dependent task can enter a stage. A DFS reports a path when a graph contains a cycle. Both traverse the graph in O(V + E) time and O(V + E) space. The builder supports up to 50 tasks and 200 relationships. Workflows save to this browser's local storage, and each accepted edit resets simulation progress.
+
+## Engine roadmap
+
+The browser simulates a dependency plan without executing tasks. The planned Java and Spring Boot backend would persist workflow state in PostgreSQL, deliver work through RabbitMQ, and use gRPC for worker communication. Durable scheduling, retries, idempotency and worker recovery remain future work.
+
+MIT. See [LICENSE](LICENSE).
