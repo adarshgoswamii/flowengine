@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build, validate, and inspect task dependencies in a directed workflow.">
+  <title>FlowEngine | Workflow builder</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#builder">Skip to builder</a>
+  <header><div class="wrap header"><a class="brand" href="./">FlowEngine</a>
+    <a href="https://github.com/adarshgoswamii/flowengine">Source code</a></div></header>
+  <main class="wrap" id="builder" tabindex="-1">
+    <h1>Workflow builder</h1>
+    <p class="lede">Define task dependencies and see which tasks can run in parallel. <a href="#plan-title">View execution stages</a></p>
+    <p id="storage" class="warning" role="status" hidden></p>
+    <p id="feedback" role="status" class="feedback"></p>
+    <div class="workspace">
+      <div>
+        <section aria-labelledby="tasks-title">
+          <h2 id="tasks-title">Tasks</h2>
+          <form id="task-form">
+            <label>Task name<input id="name" required maxlength="60" placeholder="e.g. Build application"></label>
+            <button type="submit">Add task</button>
+          </form>
+          <ul id="tasks" class="rows"></ul>
+        </section>
+
+        <section aria-labelledby="dependencies-title">
+          <h2 id="dependencies-title">Dependencies</h2>
+          <form id="dependency-form">
+            <label>Prerequisite<select id="before" required></select></label>
+            <label>Dependent task<select id="after" required></select></label>
+            <button type="submit">Add dependency</button>
+          </form>
+          <ul id="dependencies" class="rows"></ul>
+        </section>
+      </div>
+      <section aria-labelledby="plan-title" class="plan">
+        <h2 id="plan-title" tabindex="-1">Execution stages</h2>
+        <p class="muted">Tasks in each stage can run together after the previous stages finish.</p>
+        <ol id="stages"></ol>
+        <div class="tools">
+          <button type="button" id="simulate">Simulate next stage</button>
+          <button type="button" id="reset-simulation" class="secondary">Reset simulation</button>
+        </div>
+        <p class="muted">Simulation advances the plan in this browser.</p>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
