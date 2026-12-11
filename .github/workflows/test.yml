@@ -36,3 +36,25 @@ jobs:
           SPRING_DATASOURCE_USERNAME: postgres
           SPRING_DATASOURCE_PASSWORD: local_ci_only
         run: mvn --batch-mode --no-transfer-progress test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FLOW_PASSWORD: ci-only-demo-password
+      DB_PASSWORD: ci-only-db-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and start the isolated stack
+        run: docker compose up --build -d
+      - name: Verify login, task progress, docs and logout
+        run: |
+          curl --retry 20 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:8080/health
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node --test tests/saved-runs.cjs
+      - name: Remove disposable CI containers and volumes
+        if: always()
+        run: docker compose down -v

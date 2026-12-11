@@ -162,3 +162,87 @@ $("reset-simulation").addEventListener("click", () => {
   $("simulate").focus();
 });
 render();
+
+if (document.querySelector('meta[name="flow-mode"]').content === "server") {
+  $("server").hidden = false;
+  const recent = $("recent");
+  const message = $("run-message");
+  let session;
+  let active;
+
+  async function request(path, method = "GET", body) {
+    const headers = { Accept: "application/json" };
+    if (method !== "GET") headers[session.headerName] = session.token;
+    if (body) headers["Content-Type"] = "application/json";
+    const response = await fetch(path, { method, headers, body, cache: "no-store" });
+    if (response.redirected || [401, 403].includes(response.status)) {
+      session = null;
+      $("login").hidden = false;
+      throw new Error("Session expired. Sign in again to access your saved runs.");
+    }
+    if (response.status === 409) throw new Error("Complete the prerequisites first. Refresh to get current progress.");
+    if (response.status === 400) throw new Error("Check your draft and add at least one task.");
+    if (!response.ok) throw new Error("Could not load this run. Refresh to check the latest saved state.");
+    return response.json();
+  }
+
+  async function update(action) {
+    for (const control of $("server").querySelectorAll("button, select")) control.disabled = true;
+    message.textContent = "Loading saved progress…";
+    $("run-tasks").replaceChildren();
+    try {
+      const run = await action();
+      if (!run) {
+        message.textContent = "No saved runs yet.";
+        return;
+      }
+      active = run.id;
+      recent.value = active;
+      const done = run.tasks.filter(task => task.state === "DONE").length;
+      message.textContent = done + " of " + run.tasks.length + " complete · Run " + active;
+      for (const task of run.tasks) {
+        const li = document.createElement("li");
+        li.dataset.state = task.state;
+        const label = document.createElement("span");
+        label.textContent = task.name;
+        const state = document.createElement("small");
+        state.textContent = { DONE: "Done", READY: "Ready", BLOCKED: "Blocked" }[task.state];
+        li.append(label, state);
+        if (task.state === "READY") {
+          const button = document.createElement("button");
+          button.textContent = "Complete";
+          button.setAttribute("aria-label", "Complete " + task.name);
+          button.onclick = () => update(() => request("/runs/" + run.id + "/tasks/" + task.id + "/completion", "PUT"));
+          li.append(button);
+        }
+        $("run-tasks").append(li);
+      }
+    } catch (error) {
+      message.textContent = error instanceof TypeError ? "Connection lost. Refresh before retrying." : error.message;
+    } finally {
+      $("create-run").disabled = !session;
+      $("refresh").disabled = !$("login").hidden;
+      recent.disabled = !session || !recent.length;
+      $("server").querySelector("form button").disabled = !session;
+    }
+  }
+
+  async function loadRuns() {
+    session = await request("/session");
+    $("token").value = session.token;
+    const ids = await request("/runs");
+    recent.replaceChildren(...ids.map(id => new Option(id.slice(0, 8), id)));
+    if (ids.length) return request("/runs/" + (ids.includes(active) ? active : ids[0]));
+  }
+
+  $("create-run").onclick = () => update(async () => {
+    if (!workflow.tasks.length) throw new Error("Add at least one task before starting a run.");
+    const run = await request("/runs", "POST", JSON.stringify(workflow));
+    recent.prepend(new Option(run.id.slice(0, 8), run.id));
+    if (recent.length > 20) recent.remove(20);
+    return run;
+  });
+  recent.onchange = () => update(() => request("/runs/" + recent.value));
+  $("refresh").onclick = () => update(loadRuns);
+  update(loadRuns);
+}

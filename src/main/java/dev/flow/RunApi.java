@@ -23,6 +23,11 @@ class RunApi {
         this.db = db;
     }
 
+    @GetMapping
+    public List<UUID> recent() {
+        return db.queryForList("select id from workflow_run order by created_at desc, id limit 20", UUID.class);
+    }
+
     @PostMapping
     @Transactional
     public ResponseEntity<Run> create(@RequestBody Workflow workflow) {
