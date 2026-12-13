@@ -2,6 +2,10 @@ create table if not exists workflow_run (
     id uuid primary key
 );
 
+alter table workflow_run add column if not exists created_at timestamp with time zone
+    not null default current_timestamp;
+create index if not exists run_history on workflow_run(created_at desc, id);
+
 create table if not exists run_task (
     run_id uuid references workflow_run(id) on delete cascade,
     task_id bigint not null,

@@ -1,10 +1,24 @@
 # FlowEngine
 
-[Run the Java API](#local-workflow-api) · [Try the browser planner](#run-and-verify)
+[Public planner](https://adarshgoswamii.github.io/flowengine/) · [Run with Docker](#run-with-docker) · [API](#local-workflow-api)
 
-The Java 21 API stores workflow progress in H2 or PostgreSQL. The browser planner is a separate simulation that uses the same task and dependency format.
+Plan a workflow, then track tasks as their prerequisites are completed. The public planner runs entirely in the browser. The Java 21 Spring Boot application serves the same interface with a private **Saved runs** panel, session login and database storage.
 
 FlowEngine's browser builder lets you create tasks, set prerequisites, inspect parallel groups, and simulate completion one stage at a time. The default example runs tests and builds an application in parallel after fetching source, then packages the release.
+
+## Run with Docker
+
+Use Docker Compose v2. Set two different random passwords in the environment. The following example uses a POSIX shell with OpenSSL. Save both values in a password manager before closing the terminal. The database volume keeps the original database password across restarts.
+
+```sh
+export FLOW_PASSWORD="$(openssl rand -hex 24)"
+export DB_PASSWORD="$(openssl rand -hex 24)"
+docker compose up --build -d
+```
+
+Visit [localhost:8080](http://127.0.0.1:8080/) and sign in as `operator` with your `FLOW_PASSWORD`. Select **Start saved run**, complete **Fetch source** and check that both testing and building are ready. Refresh to verify persistence. The latest 20 runs appear in the selector. The database retains older runs. Each run captures the draft at creation. Editing the draft does not change existing runs.
+
+Use `docker compose down` to stop the stack and keep its data. PostgreSQL has no published port and the app binds to the host loopback interface.
 
 ## Run and verify
 
@@ -43,37 +57,31 @@ flowchart TD
     C --> H
 ```
 
-The standalone Spring Boot service persists runs independently of the browser builder. It tracks completion reported by a caller and never executes task names. Start with a full JDK 21 and Maven 3.9 from this directory.
+The service tracks completion reported by an operator. Task names are never executed. To run with a full JDK 21 and Maven 3.9, set `FLOW_PASSWORD` as above (16–72 ASCII characters), then run:
 
 ```sh
 mvn test
 mvn spring-boot:run
 ```
 
-In a second terminal, create a run and complete the first prerequisite. These examples use curl and Python 3.
+The default database uses file-backed H2 under `~/.flowengine`. For PostgreSQL set `SPRING_DATASOURCE_URL` to the JDBC URL and supply `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`. [Schema initialization](src/main/resources/schema.sql) also adds the run timestamp to older databases. Existing rows share a migration timestamp.
 
-```sh
-base=http://127.0.0.1:8080/runs
-id=$(curl -fsS "$base" -H 'Content-Type: application/json' -d '{
-  "tasks":[{"id":1,"name":"Build"},{"id":2,"name":"Publish"}],
-  "dependencies":[{"before":1,"after":2}]
-}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-curl -fsS "$base/$id"
-curl -fsS -X PUT "$base/$id/tasks/1/completion"
-```
-
-The first read shows Build as `READY` and Publish as `BLOCKED`. The PUT marks Build `DONE` and makes Publish `READY`. Save the run ID to query it again after a restart.
+After login, [Swagger UI](http://127.0.0.1:8080/swagger-ui.html) allows read-only exploration. The [OpenAPI document](http://127.0.0.1:8080/v3/api-docs) describes the endpoints. Requests use the session cookie. For writes, fetch `GET /session` and send its `token` in the header named by `headerName`. Sign-out uses a token-protected POST to `/logout`. Sessions expire after 30 minutes of inactivity.
 
 | Request | Result |
 | --- | --- |
-| `POST /runs` | 201 with a unique run ID and Location header. Invalid graphs return 400. |
-| `GET /runs/{id}` | 200 with task states ordered by ID. Missing runs return 404. |
-| `PUT /runs/{id}/tasks/{taskId}/completion` | 200 on completion or replay, 409 for unmet prerequisites, 404 for missing runs or tasks. |
+| `GET /health` | Public process health check. |
+| `GET /runs` | IDs of the latest 20 runs. |
+| `POST /runs` | 201 and a Location header, or 400 for invalid input. |
+| `GET /runs/{id}` | Current task states or 404. |
+| `PUT /runs/{id}/tasks/{taskId}/completion` | 200 for completion or replay, 409 for unmet prerequisites, 404 for an unknown run or task. |
 
-Runs require 1–50 tasks and at most 200 edges. Cycle detection happens before insertion. A transaction takes a row lock on the run before checking prerequisites. The database stores completed tasks and edges, so each read computes readiness from current data without maintaining a second queue.
+Runs allow 1–50 tasks and up to 200 edges. The service validates the graph before insertion. Completing a task locks that run inside a transaction and checks prerequisites before updating it. Reads derive readiness from stored edges and completed tasks.
 
-The service binds to loopback and uses file-backed H2 under `~/.flowengine`. For a dedicated PostgreSQL database, set `SPRING_DATASOURCE_URL` to its JDBC URL and supply `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` through the environment. Startup creates the three tables in [schema.sql](src/main/resources/schema.sql). Integration tests default to in-memory H2 in PostgreSQL compatibility mode. Set `TEST_DB_URL` and the datasource credentials to test against a disposable PostgreSQL database. Test runs insert sample records.
+### Verification and hosting
 
-This local demo has no authentication, automatic workers or retention policy. Keep it private and use sample data.
+The integration suite defaults to in-memory H2. Set `TEST_DB_URL` and the datasource credentials to run it against a disposable PostgreSQL database. With Playwright installed and the app running at port 8080, `node --test tests/saved-runs.cjs` exercises the login, persistence, dependency checks, documentation and logout. It inserts test runs.
+
+This is a single-operator application. Anyone with the login shares all runs. Draft names and edges remain in browser storage after logout. Use sample data and a private browser profile. For remote hosting use a Java container host with persistent PostgreSQL, HTTPS, secure cookies (`SERVER_SERVLET_SESSION_COOKIE_SECURE=true`), login rate limiting and managed environment secrets. Never commit passwords. The container accepts `PORT` and listens on all container interfaces.
 
 MIT. See [LICENSE](LICENSE).

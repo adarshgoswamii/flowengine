@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Build, validate, and inspect task dependencies in a directed workflow.">
+  <meta name="flow-mode" content="@flow.mode@">
   <title>FlowEngine | Workflow builder</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -48,6 +49,26 @@
         <p class="muted">Simulation advances the plan in this browser.</p>
       </section>
     </div>
+    <section id="server" aria-labelledby="run-title" hidden>
+      <div class="run-head">
+        <h2 id="run-title">Saved runs</h2>
+        <div class="tools">
+          <a href="/swagger-ui.html">API docs</a>
+          <form method="post" action="/logout"><input type="hidden" id="token" name="_csrf">
+            <button class="secondary" disabled>Sign out</button>
+          </form>
+        </div>
+      </div>
+      <p class="muted">Start a separate copy of the current plan. Mark tasks complete as you work. Later edits only change the draft.</p>
+      <div class="tools run-controls">
+        <button id="create-run" disabled>Start saved run</button>
+        <label>Recent runs <select id="recent" disabled></select></label>
+        <button id="refresh" class="secondary" disabled>Refresh</button>
+      </div>
+      <p id="run-message" aria-live="polite"></p>
+      <a id="login" href="/login" hidden>Sign in again</a>
+      <ul class="rows" id="run-tasks"></ul>
+    </section>
   </main>
   <script type="module" src="app.mjs"></script>
 </body>

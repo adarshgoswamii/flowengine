@@ -38,3 +38,11 @@ button:disabled { background: #eae5f0; border-color: #eae5f0; color: #594968; cu
 .feedback.error, .warning { background: #f9e5e6; color: #852e37; }
 @media (max-width: 47rem) { .workspace { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 @media (max-width: 27rem) { form label { width: 100%; } }
+.run-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.run-controls { margin: 1rem 0; align-items: center; }
+.run-controls label { max-width: 100%; }
+#run-tasks li span:first-child { flex: 1; min-width: 0; }
+#run-tasks small { font-weight: 650; color: #655775; }
+#run-tasks [data-state="DONE"] small { color: #17674a; }
+#run-tasks [data-state="READY"] small { color: #543778; }
+#run-message { font-size: .9rem; overflow-wrap: anywhere; }
