@@ -37,7 +37,7 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: local_ci_only
         run: mvn --batch-mode --no-transfer-progress test
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       FLOW_PASSWORD: ci-only-demo-password
