@@ -1,6 +1,6 @@
 # FlowEngine
 
-[Public planner](https://adarshgoswamii.github.io/flowengine/) · [Run with Docker](#run-with-docker) · [API](#local-workflow-api)
+[Public planner](https://adarshgoswamii.github.io/flowengine/) · [Run with Docker](#run-with-docker) · [API](#local-workflow-api) · [Benchmark](benchmarks/README.md)
 
 Plan a workflow, then track tasks as their prerequisites are completed. The public planner runs entirely in the browser. The Java 21 Spring Boot application serves the same interface with a private **Saved runs** panel, session login and database storage.
 
