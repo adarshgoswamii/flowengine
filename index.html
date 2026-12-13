@@ -12,8 +12,13 @@
   <header><div class="wrap header"><a class="brand" href="./">FlowEngine</a>
     <a href="https://github.com/adarshgoswamii/flowengine">Source code</a></div></header>
   <main class="wrap" id="builder" tabindex="-1">
+    <div class="mode">Interactive demo <span>·</span> Saved in this browser</div>
     <h1>Workflow builder</h1>
     <p class="lede">Define task dependencies and see which tasks can run in parallel. <a href="#plan-title">View execution stages</a></p>
+    <div class="summary" aria-label="Plan summary">
+      <span id="task-summary"></span><span id="link-summary"></span><span id="stage-summary"></span>
+      <a href="https://github.com/adarshgoswamii/flowengine#run-with-docker">Run with PostgreSQL locally ↗</a>
+    </div>
     <p id="storage" class="warning" role="status" hidden></p>
     <p id="feedback" role="status" class="feedback"></p>
     <div class="workspace">
@@ -45,7 +50,7 @@
           <button type="button" id="simulate">Simulate next stage</button>
           <button type="button" id="reset-simulation" class="secondary">Reset simulation</button>
         </div>
-        <p class="muted">Simulation advances the plan in this browser.</p>
+        <p class="muted">Simulation only. No commands run and no task data is sent to a server.</p>
       </section>
     </div>
   </main>

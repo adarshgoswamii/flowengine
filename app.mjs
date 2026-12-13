@@ -84,6 +84,13 @@ function render() {
   $("dependency-form").querySelector("button").disabled = workflow.tasks.length < 2;
 
   const stages = planWorkflow(workflow);
+  for (const [id, count, label] of [
+    ["task-summary", workflow.tasks.length, "task"],
+    ["link-summary", workflow.dependencies.length, "link"],
+    ["stage-summary", stages.length, "stage"],
+  ]) {
+    $(id).textContent = count + " " + label + (count === 1 ? "" : "s");
+  }
   stages.forEach((stage, index) => {
     const item = document.createElement("li");
     const title = document.createElement("h3");

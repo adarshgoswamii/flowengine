@@ -38,3 +38,9 @@ button:disabled { background: #eae5f0; border-color: #eae5f0; color: #594968; cu
 .feedback.error, .warning { background: #f9e5e6; color: #852e37; }
 @media (max-width: 47rem) { .workspace { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 @media (max-width: 27rem) { form label { width: 100%; } }
+.mode { color: var(--accent); font-size: .8rem; font-weight: 650; margin-bottom: .55rem; }
+.mode span { padding-inline: .25rem; }
+.summary { display: flex; gap: .6rem 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.2rem; font-size: .87rem; }
+.summary span { font-weight: 650; }
+.summary a { color: var(--accent); margin-left: auto; }
+@media (max-width: 35rem) { .summary a { width: 100%; } }
