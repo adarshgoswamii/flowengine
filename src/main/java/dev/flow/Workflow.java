@@ -11,7 +11,22 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 record Workflow(List<Task> tasks, List<Edge> dependencies) {
-    record Task(long id, String name) {}
+    record Task(long id, String name) {
+        Task {
+            if (name != null) {
+                int start = 0;
+                int end = name.length();
+                while (start < end && isPadding(name.charAt(start))) start++;
+                while (end > start && isPadding(name.charAt(end - 1))) end--;
+                name = name.substring(start, end);
+            }
+        }
+
+        // Match the planner's Unicode spacing rules while retaining controls for rejection.
+        private static boolean isPadding(char ch) {
+            return Character.isSpaceChar(ch) || ch == '\ufeff';
+        }
+    }
     record Edge(long before, long after) {}
 
     void validate() {
@@ -25,11 +40,11 @@ record Workflow(List<Task> tasks, List<Edge> dependencies) {
         var children = new HashMap<Long, List<Long>>();
         for (Task task : tasks) {
             if (task == null || task.id < 1 || task.id > 9_007_199_254_740_991L
-                    || task.name == null || task.name.isBlank() || task.name.strip().length() > 60
+                    || task.name == null || task.name.isBlank() || task.name.length() > 60
                     || task.name.chars().anyMatch(Character::isISOControl)) {
                 throw invalid("Each task needs a positive safe integer ID and a name of 1–60 characters.");
             }
-            if (remaining.put(task.id, 0) != null || !names.add(task.name.strip().toLowerCase(Locale.ROOT))) {
+            if (remaining.put(task.id, 0) != null || !names.add(task.name.toLowerCase(Locale.ROOT))) {
                 throw invalid("Task IDs and names must be unique.");
             }
             children.put(task.id, new ArrayList<>());
