@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorkflow, planWorkflow } from "../graph.mjs";
+import { nextTaskId, normalizeWorkflow, planWorkflow } from "../graph.mjs";
 
 const tasks = [
   { id: 1, name: "Build" }, { id: 2, name: "Test" }, { id: 3, name: "Deploy" }, { id: 4, name: "Review" },
@@ -35,4 +35,15 @@ test("validation produces clean objects without changing inputs", () => {
   const input = { tasks: [{ id: 1, name: " Test ", private: "omit" }], dependencies: [] };
   assert.deepEqual(normalizeWorkflow(input), { tasks: [{ id: 1, name: "Test" }], dependencies: [] });
   assert.equal(input.tasks[0].name, " Test ");
+});
+
+test("adding tasks to a draft with a maximum safe ID uses free IDs", () => {
+  assert.equal(nextTaskId([]), 1);
+  assert.equal(nextTaskId(tasks), 5);
+  const draft = [...tasks, { id: Number.MAX_SAFE_INTEGER, name: "Imported" }];
+  for (const name of ["Publish", "Notify"]) {
+    draft.push({ id: nextTaskId(draft), name });
+  }
+  assert.deepEqual(planWorkflow({ tasks: draft, dependencies: [] }),
+    [[1, 2, 3, 4, Number.MAX_SAFE_INTEGER, 5, 6]]);
 });

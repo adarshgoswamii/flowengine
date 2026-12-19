@@ -1,4 +1,4 @@
-import { normalizeWorkflow, planWorkflow } from "./graph.mjs";
+import { nextTaskId, normalizeWorkflow, planWorkflow } from "./graph.mjs";
 
 const seed = {
   tasks: [
@@ -25,7 +25,6 @@ try {
   $("storage").textContent = "The saved workflow could not be loaded. Showing the sample.";
   $("storage").hidden = false;
 }
-let nextId = Math.max(0, ...workflow.tasks.map(task => task.id)) + 1;
 
 function appendEmpty(list, message) {
   const item = document.createElement("li");
@@ -136,8 +135,7 @@ function apply(candidate, message, focus) {
 $("task-form").addEventListener("submit", event => {
   event.preventDefault();
   const name = $("name").value.trim();
-  if (apply({ ...workflow, tasks: [...workflow.tasks, { id: nextId, name }] }, `Added ${name}.`, $("name"))) {
-    nextId++;
+  if (apply({ ...workflow, tasks: [...workflow.tasks, { id: nextTaskId(workflow.tasks), name }] }, `Added ${name}.`, $("name"))) {
     $("name").value = "";
   }
 });

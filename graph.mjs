@@ -88,3 +88,13 @@ function findCycle(outgoing, ids) {
   }
   return [];
 }
+
+export function nextTaskId(tasks) {
+  const used = new Set(tasks.map(task => task.id));
+  const largest = Math.max(0, ...used);
+  if (largest < Number.MAX_SAFE_INTEGER) return largest + 1;
+  // Imported workflows can already use the largest representable ID.
+  let candidate = 1;
+  while (used.has(candidate)) candidate++;
+  return candidate;
+}
