@@ -35,6 +35,13 @@ class WorkflowTest {
         assertBadRequest(null);
     }
 
+    @Test
+    void rejectsUnpairedSurrogatesButAcceptsSupplementaryCharacters() {
+        assertBadRequest("Build\ud800");
+        assertBadRequest("\udc00Deploy");
+        new Workflow(List.of(new Workflow.Task(1, "Launch 🚀")), List.of()).validate();
+    }
+
     private void assertBadRequest(String name) {
         var workflow = new Workflow(List.of(new Workflow.Task(1, name)), List.of());
         var error = assertThrows(ResponseStatusException.class, workflow::validate);

@@ -47,3 +47,11 @@ test("adding tasks to a draft with a maximum safe ID uses free IDs", () => {
   assert.deepEqual(planWorkflow({ tasks: draft, dependencies: [] }),
     [[1, 2, 3, 4, Number.MAX_SAFE_INTEGER, 5, 6]]);
 });
+
+test("task names must contain complete Unicode characters", () => {
+  const draft = name => ({ tasks: [{ id: 1, name }], dependencies: [] });
+  for (const name of ["Build\ud800", "\udc00Deploy"]) {
+    assert.throws(() => normalizeWorkflow(draft(name)), /name/);
+  }
+  assert.deepEqual(normalizeWorkflow(draft("Launch 🚀")), draft("Launch 🚀"));
+});

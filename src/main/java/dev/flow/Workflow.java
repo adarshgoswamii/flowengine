@@ -41,7 +41,8 @@ record Workflow(List<Task> tasks, List<Edge> dependencies) {
         for (Task task : tasks) {
             if (task == null || task.id < 1 || task.id > 9_007_199_254_740_991L
                     || task.name == null || task.name.isBlank() || task.name.length() > 60
-                    || task.name.chars().anyMatch(Character::isISOControl)) {
+                    || task.name.codePoints().anyMatch(cp -> Character.isISOControl(cp)
+                            || Character.getType(cp) == Character.SURROGATE)) {
                 throw invalid("Each task needs a positive safe integer ID and a name of 1–60 characters.");
             }
             if (remaining.put(task.id, 0) != null || !names.add(task.name.toLowerCase(Locale.ROOT))) {
