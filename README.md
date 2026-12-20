@@ -94,3 +94,11 @@ Run from the repository root with Node.js 22 or later. The planner reads a workf
 echo '{"tasks":[{"id":1,"name":"Build"},{"id":2,"name":"Ship"}],"dependencies":[{"before":1,"after":2}]}' | node plan.mjs
 # {"stages":[[1],[2]]}
 ```
+
+### Draw the dependency graph
+
+Save a workflow as `workflow.json`. With Graphviz installed, generate a diagram for a pull request or design review. Arrows point from prerequisites to dependent tasks.
+
+```sh
+node plan.mjs --dot < workflow.json > workflow.dot && dot -Tsvg workflow.dot -o workflow.svg
+```

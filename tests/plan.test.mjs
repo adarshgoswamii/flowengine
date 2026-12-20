@@ -23,3 +23,13 @@ test("invalid input fails without writing a partial plan", () => {
     assert.ok(result.stderr.trim());
   }
 });
+
+test("DOT export escapes labels and preserves isolated tasks and edge direction", () => {
+  const name = 'Review "release" \\ notes';
+  const input = JSON.stringify({ tasks: [...tasks, { id: 3, name }], dependencies });
+  const result = run(input, "--dot");
+  assert.equal(result.status, 0);
+  assert.ok(result.stdout.includes(`t3 [label=${JSON.stringify(name)}];`));
+  assert.match(result.stdout, /t1 -> t2;/);
+  assert.equal(run(input, "--unknown").status, 1);
+});
