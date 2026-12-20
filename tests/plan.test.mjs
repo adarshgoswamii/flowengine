@@ -1,0 +1,25 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const run = (input, ...args) => spawnSync(process.execPath,
+  [fileURLToPath(new URL("../plan.mjs", import.meta.url)), ...args], { input, encoding: "utf8" });
+const tasks = [{ id: 2, name: "Ship" }, { id: 1, name: "Build" }];
+const dependencies = [{ before: 1, after: 2 }];
+
+test("CLI emits stages in dependency order", () => {
+  const result = run(JSON.stringify({ tasks, dependencies }));
+  assert.equal(result.status, 0);
+  assert.deepEqual(JSON.parse(result.stdout), { stages: [[1], [2]] });
+});
+
+test("invalid input fails without writing a partial plan", () => {
+  for (const input of ["{", '{"tasks":[],"dependencies":[]}',
+    JSON.stringify({ tasks, dependencies: [...dependencies, { before: 2, after: 1 }] })]) {
+    const result = run(input);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.trim());
+  }
+});

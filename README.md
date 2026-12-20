@@ -85,3 +85,12 @@ The integration suite defaults to in-memory H2. Set `TEST_DB_URL` and the dataso
 This is a single-operator application. Anyone with the login shares all runs. Draft names and edges remain in browser storage after logout. Use sample data and a private browser profile. For remote hosting use a Java container host with persistent PostgreSQL, HTTPS, secure cookies (`SERVER_SERVLET_SESSION_COOKIE_SECURE=true`), login rate limiting and managed environment secrets. Never commit passwords. The container accepts `PORT` and listens on all container interfaces.
 
 MIT. See [LICENSE](LICENSE).
+
+## Check a workflow in CI
+
+Run from the repository root with Node.js 22 or later. The planner reads a workflow from standard input and writes parallel stages as task IDs. Invalid JSON, empty workflows and dependency errors exit with status 1 and a diagnostic on stderr.
+
+```sh
+echo '{"tasks":[{"id":1,"name":"Build"},{"id":2,"name":"Ship"}],"dependencies":[{"before":1,"after":2}]}' | node plan.mjs
+# {"stages":[[1],[2]]}
+```
