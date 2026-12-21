@@ -106,3 +106,13 @@ node plan.mjs --dot < workflow.json > workflow.dot && dot -Tsvg workflow.dot -o 
 ### Plan only the prerequisites for a target
 
 Use `node plan.mjs --target 2 < workflow.json` to plan task 2 and everything it depends on. Shared prerequisites appear once. Unrelated tasks and downstream jobs are excluded. The whole workflow must still pass validation.
+
+### Estimate the critical path
+
+Add an integer `duration` to each task using the same time unit (for example, minutes). Estimate the shortest possible execution time with unlimited workers:
+
+```sh
+echo '{"tasks":[{"id":1,"name":"Build","duration":10},{"id":2,"name":"Lint","duration":3},{"id":3,"name":"Ship","duration":2}],"dependencies":[{"before":1,"after":3},{"before":2,"after":3}]}' | node estimate.mjs
+```
+
+The estimate is 12 time units, its critical path is `[1,3]`, and Lint has 7 units of slack. The module computes earliest and latest feasible task times with forward and backward passes through the topologically ordered graph, in O(V + E) time and space. Zero slack means that delaying the task delays the workflow. If multiple critical paths exist, the command chooses one deterministically (ties favor the smaller task ID), while zero-slack tasks identify all critical activities. Actual scheduling with limited workers, retries or uncertain durations may take longer. This is a local planning calculation, not a change to the server's stored runs. Invalid graphs and invalid durations are rejected with status 1.

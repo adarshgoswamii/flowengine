@@ -98,3 +98,76 @@ export function nextTaskId(tasks) {
   while (used.has(candidate)) candidate++;
   return candidate;
 }
+
+/**
+ * Critical-path analysis for integer task durations in a common unit.
+ * Assumes unlimited workers; resource constraints may increase the real duration.
+ */
+export function estimateWorkflow(value) {
+  const workflow = normalizeWorkflow(value);
+  if (!workflow.tasks.length) throw new Error("Provide at least one task.");
+  const durations = new Map();
+  for (const task of value.tasks) {
+    // Keep even a chain containing every task within exact integer arithmetic.
+    if (!Number.isSafeInteger(task.duration) || task.duration < 1
+        || task.duration > Math.floor(Number.MAX_SAFE_INTEGER / workflow.tasks.length)) {
+      throw new Error("Task durations must be positive safe integers with a safe total.");
+    }
+    durations.set(task.id, task.duration);
+  }
+  const order = planWorkflow(workflow).flat();
+  const parents = new Map(order.map(id => [id, []]));
+  const children = new Map(order.map(id => [id, []]));
+  for (const { before, after } of workflow.dependencies) {
+    parents.get(after).push(before);
+    children.get(before).push(after);
+  }
+
+  const earliestStart = new Map();
+  const earliestFinish = new Map();
+  const predecessor = new Map();
+  let endpoint;
+  let duration = 0;
+  for (const id of order) {
+    let start = 0;
+    for (const parent of parents.get(id)) {
+      const finish = earliestFinish.get(parent);
+      if (finish > start || (finish === start && parent < predecessor.get(id))) {
+        start = finish;
+        predecessor.set(id, parent);
+      }
+    }
+    const finish = start + durations.get(id);
+    earliestStart.set(id, start);
+    earliestFinish.set(id, finish);
+    if (finish > duration || (finish === duration && id < endpoint)) {
+      duration = finish;
+      endpoint = id;
+    }
+  }
+
+  const latestStart = new Map();
+  const latestFinish = new Map();
+  for (const id of [...order].reverse()) {
+    let finish = duration;
+    for (const child of children.get(id)) finish = Math.min(finish, latestStart.get(child));
+    latestFinish.set(id, finish);
+    latestStart.set(id, finish - durations.get(id));
+  }
+
+  const criticalPath = [];
+  for (let id = endpoint; id !== undefined; id = predecessor.get(id)) criticalPath.push(id);
+  criticalPath.reverse();
+  return {
+    duration,
+    criticalPath,
+    tasks: workflow.tasks.map(({ id }) => ({
+      id,
+      earliestStart: earliestStart.get(id),
+      earliestFinish: earliestFinish.get(id),
+      latestStart: latestStart.get(id),
+      latestFinish: latestFinish.get(id),
+      slack: latestStart.get(id) - earliestStart.get(id),
+    })),
+  };
+}
