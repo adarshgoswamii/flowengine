@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { estimateWorkflow, nextTaskId, normalizeWorkflow, planWorkflow } from "../graph.mjs";
+import { estimateWorkflow, scheduleWorkflow, nextTaskId, normalizeWorkflow, planWorkflow } from "../graph.mjs";
 
 const tasks = [
   { id: 1, name: "Build" }, { id: 2, name: "Test" }, { id: 3, name: "Deploy" }, { id: 4, name: "Review" },
@@ -122,5 +122,64 @@ test("estimate CLI emits JSON and fails cleanly for invalid input", () => {
     assert.equal(bad.status, 1);
     assert.equal(bad.stdout, "");
     assert.ok(bad.stderr.trim());
+  }
+});
+
+const release = {
+  tasks: [
+    { id: 1, name: "Lint", duration: 3 },
+    { id: 2, name: "Build", duration: 2 },
+    { id: 3, name: "Test", duration: 6 },
+    { id: 4, name: "Audit", duration: 7 },
+  ],
+  dependencies: [{ before: 2, after: 3 }],
+};
+
+test("workers prioritize downstream work and start dependents without a stage barrier", () => {
+  const schedule = scheduleWorkflow(release, 2);
+  assert.deepEqual(schedule, {
+    workers: 2, duration: 10, criticalPathDuration: 8,
+    assignments: [
+      { id: 2, worker: 1, start: 0, finish: 2 },
+      { id: 4, worker: 2, start: 0, finish: 7 },
+      { id: 3, worker: 1, start: 2, finish: 8 },
+      { id: 1, worker: 2, start: 7, finish: 10 },
+    ],
+  });
+  assert.equal(scheduleWorkflow(release, 1).duration, 18);
+  assert.equal(scheduleWorkflow(release, Number.MAX_SAFE_INTEGER).duration, 8);
+});
+
+test("simultaneous finishes release all prerequisites before deterministic tie breaking", () => {
+  const workflow = {
+    tasks: [4, 2, 3, 1, 5].map(id => ({ id, name: String(id), duration: 1 })),
+    dependencies: [{ before: 1, after: 3 }, { before: 2, after: 3 }],
+  };
+  const schedule = scheduleWorkflow(workflow, 2);
+  assert.deepEqual(schedule.assignments.map(job => [job.id, job.start]), [[1, 0], [2, 0], [3, 1], [4, 1], [5, 2]]);
+  assert.deepEqual(scheduleWorkflow({ tasks: [...workflow.tasks].reverse(),
+    dependencies: [...workflow.dependencies].reverse() }, 2), schedule);
+});
+
+test("worker scheduling rejects invalid capacity, cycles and bad durations", () => {
+  for (const count of [0, -2, 1.5, Infinity, "1", Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => scheduleWorkflow(release, count), /Worker/);
+  }
+  assert.throws(() => scheduleWorkflow({ ...release, dependencies: [
+    ...release.dependencies, { before: 3, after: 2 },
+  ] }, 1), /cycle/);
+  assert.throws(() => scheduleWorkflow({ tasks, dependencies: [] }, 2), /duration/);
+});
+
+test("estimate CLI accepts a worker limit and rejects ambiguous input without emitting a schedule", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [command, ...args],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  assert.deepEqual(JSON.parse(run("--workers", "2").stdout), scheduleWorkflow(release, 2));
+  for (const args of [[], ["0"], ["1.5"], ["1e3"], ["2", "3"], ["9007199254740992"]]) {
+    const bad = run("--workers", ...args);
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, "");
+    assert.match(bad.stderr, /Usage/);
   }
 });
