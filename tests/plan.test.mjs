@@ -33,3 +33,14 @@ test("DOT export escapes labels and preserves isolated tasks and edge direction"
   assert.match(result.stdout, /t1 -> t2;/);
   assert.equal(run(input, "--unknown").status, 1);
 });
+
+test("help and usage errors take precedence over parsing stdin", () => {
+  for (const flag of ["-h", "--help"]) {
+    const help = run("invalid", flag);
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /--dot/);
+  }
+  const bad = run("invalid", "--typo");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /Usage/);
+});
