@@ -7,7 +7,10 @@ const targeted = args.length === 2 && args[0] === "--target" && /^[1-9]\d*$/.tes
   && Number.isSafeInteger(Number(args[1]));
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
-  console.log("Read JSON tasks and dependencies from stdin. Print stages as JSON or use --dot for Graphviz.");
+  console.log("Reads JSON tasks and dependencies from stdin and prints parallel stages as JSON.");
+  console.log("  --dot         Print the dependency graph in Graphviz DOT format.");
+  console.log("  --target ID   Print stages for the target and all its prerequisites only.");
+  console.log("Invalid workflows, including invalid unrelated tasks, exit with status 1.");
   process.exitCode = 0;
 } else if (args.length && !targeted && !(args.length === 1 && args[0] === "--dot")) {
   console.error(usage);
