@@ -44,3 +44,13 @@ test("help and usage errors take precedence over parsing stdin", () => {
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /Usage/);
 });
+
+test("target plans include shared prerequisites once and exclude unrelated branches", () => {
+  const input = JSON.stringify({
+    tasks: [1, 2, 3, 4, 5].map(id => ({ id, name: String(id) })),
+    dependencies: [[1, 2], [1, 3], [2, 4], [3, 4], [4, 5]].map(([before, after]) => ({ before, after })),
+  });
+  assert.deepEqual(JSON.parse(run(input, "--target", "4").stdout).stages, [[1], [2, 3], [4]]);
+  assert.deepEqual(JSON.parse(run(input, "--target", "1").stdout).stages, [[1]]);
+  for (const id of ["6", "-1", "1.5"]) assert.equal(run(input, "--target", id).status, 1);
+});

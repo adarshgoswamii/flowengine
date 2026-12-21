@@ -102,3 +102,7 @@ Save a workflow as `workflow.json`. With Graphviz installed, generate a diagram 
 ```sh
 node plan.mjs --dot < workflow.json > workflow.dot && dot -Tsvg workflow.dot -o workflow.svg
 ```
+
+### Plan only the prerequisites for a target
+
+Use `node plan.mjs --target 2 < workflow.json` to plan task 2 and everything it depends on. Shared prerequisites appear once. Unrelated tasks and downstream jobs are excluded. The whole workflow must still pass validation.
