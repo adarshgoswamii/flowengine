@@ -171,3 +171,52 @@ export function estimateWorkflow(value) {
     })),
   };
 }
+
+/** Simulate identical workers. Prioritize the longest remaining chain of work. */
+export function scheduleWorkflow(value, workers) {
+  if (!Number.isSafeInteger(workers) || workers < 1) {
+    throw new Error("Worker count must be a positive safe integer.");
+  }
+  const estimate = estimateWorkflow(value);
+  // The remaining chain length is estimate.duration - latestStart.
+  const pending = estimate.tasks.sort((a, b) => a.latestStart - b.latestStart || a.id - b.id);
+  const needed = new Map(pending.map(task => [task.id, 0]));
+  const children = new Map(pending.map(task => [task.id, []]));
+  for (const { before, after } of value.dependencies) {
+    needed.set(after, needed.get(after) + 1);
+    children.get(before).push(after);
+  }
+
+  // Never allocate more worker slots than tasks, even for a large CLI argument.
+  const slots = Array(Math.min(workers, pending.length)).fill(null);
+  const assignments = [];
+  let time = 0;
+  while (pending.length) {
+    // Release all tasks completing together before choosing the next ready task.
+    for (const [index, job] of slots.entries()) {
+      if (job?.finish !== time) continue;
+      slots[index] = null;
+      for (const child of children.get(job.id)) needed.set(child, needed.get(child) - 1);
+    }
+
+    let next = 0;
+    for (const [index, job] of slots.entries()) {
+      if (job) continue;
+      while (next < pending.length && needed.get(pending[next].id) > 0) next++;
+      if (next === pending.length) break;
+      const [task] = pending.splice(next, 1);
+      const duration = task.earliestFinish - task.earliestStart;
+      slots[index] = { id: task.id, worker: index + 1, start: time, finish: time + duration };
+      assignments.push(slots[index]);
+    }
+    // A validated DAG always has a runnable or running task until fully assigned.
+    time = Math.min(...slots.map(job => job?.finish ?? Infinity));
+  }
+
+  return {
+    workers,
+    duration: Math.max(...assignments.map(job => job.finish)),
+    criticalPathDuration: estimate.duration,
+    assignments,
+  };
+}

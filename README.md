@@ -116,3 +116,30 @@ echo '{"tasks":[{"id":1,"name":"Build","duration":10},{"id":2,"name":"Lint","dur
 ```
 
 The estimate is 12 time units, its critical path is `[1,3]`, and Lint has 7 units of slack. The module computes earliest and latest feasible task times with forward and backward passes through the topologically ordered graph, in O(V + E) time and space. Zero slack means that delaying the task delays the workflow. If multiple critical paths exist, the command chooses one deterministically (ties favor the smaller task ID), while zero-slack tasks identify all critical activities. Actual scheduling with limited workers, retries or uncertain durations may take longer. This is a local planning calculation, not a change to the server's stored runs. Invalid graphs and invalid durations are rejected with status 1.
+
+### Size a CI runner pool
+
+Compare the same workflow with one, two and three workers before deciding whether another runner is worthwhile. Each task occupies one worker until it finishes.
+
+```sh
+cat > release-example.json <<'JSON'
+{
+  "tasks": [
+    {"id":1,"name":"Lint","duration":3},
+    {"id":2,"name":"Build","duration":2},
+    {"id":3,"name":"Test","duration":6},
+    {"id":4,"name":"Audit","duration":7}
+  ],
+  "dependencies": [{"before":2,"after":3}]
+}
+JSON
+for n in 1 2 3; do node estimate.mjs --workers "$n" < release-example.json; done
+```
+
+| Workers | Finish time | What changes |
+| --- | --- | --- |
+| 1 | 18 | Every task runs sequentially. |
+| 2 | 10 | Build and Audit start together. Test starts at minute 2, then Lint takes the worker freed by Audit at minute 7. |
+| 3 | 8 | Lint also starts at minute 0. The Build → Test chain determines completion. |
+
+The JSON reports `duration`, the unlimited-worker lower bound `criticalPathDuration`, and ordered `assignments` with task ID, one-based worker number, start and finish. Workers can take another task at the exact finish time. The scheduler prioritizes ready tasks with the longest remaining dependency chain by duration, breaking ties by smaller ID. This deterministic heuristic produces a feasible plan without guaranteeing the shortest possible schedule. It assumes identical workers, fixed durations, and no retries or setup overhead. It only simulates execution.
