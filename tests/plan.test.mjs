@@ -54,3 +54,13 @@ test("target plans include shared prerequisites once and exclude unrelated branc
   assert.deepEqual(JSON.parse(run(input, "--target", "1").stdout).stages, [[1]]);
   for (const id of ["6", "-1", "1.5"]) assert.equal(run(input, "--target", id).status, 1);
 });
+
+test("impact includes the changed task and downstream joins once, excluding other inputs", () => {
+  const input = JSON.stringify({
+    tasks: [1, 2, 3, 4, 5].map(id => ({ id, name: String(id) })),
+    dependencies: [[1, 2], [1, 3], [2, 4], [3, 4], [5, 4]].map(([before, after]) => ({ before, after })),
+  });
+  assert.deepEqual(JSON.parse(run(input, "--impact", "1").stdout), { affected: [1, 2, 3, 4] });
+  assert.deepEqual(JSON.parse(run(input, "--impact", "4").stdout), { affected: [4] });
+  assert.equal(run(input, "--impact", "6").status, 1);
+});

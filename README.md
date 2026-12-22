@@ -143,3 +143,14 @@ for n in 1 2 3; do node estimate.mjs --workers "$n" < release-example.json; done
 | 3 | 8 | Lint also starts at minute 0. The Build → Test chain determines completion. |
 
 The JSON reports `duration`, the unlimited-worker lower bound `criticalPathDuration`, and ordered `assignments` with task ID, one-based worker number, start and finish. Workers can take another task at the exact finish time. The scheduler prioritizes ready tasks with the longest remaining dependency chain by duration, breaking ties by smaller ID. This deterministic heuristic produces a feasible plan without guaranteeing the shortest possible schedule. It assumes identical workers, fixed durations, and no retries or setup overhead. It only simulates execution.
+
+### Identify stale CI outputs
+
+When Build changes, which cached results need refreshing? Use the release example above.
+
+```sh
+node plan.mjs --impact 2 < release-example.json
+# {"affected":[2,3]}
+```
+
+The list contains Build and all its downstream dependents in topological order. A shared dependent appears once. Lint and Audit remain reusable if their inputs are unchanged. This is an invalidation list. If prerequisite outputs are missing, use `--target` to plan a clean build. Traversal takes O(V + E) time.
