@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { normalizeWorkflow, planWorkflow } from "./graph.mjs";
 
-const usage = "Usage: node plan.mjs [--dot | --target ID | --impact ID] < workflow.json";
+const usage = "Usage: node plan.mjs [--dot | --redundant | --target ID | --impact ID] < workflow.json";
 const args = process.argv.slice(2);
 const scoped = args.length === 2 && ["--target", "--impact"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
   && Number.isSafeInteger(Number(args[1]));
@@ -11,9 +11,10 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("  --dot         Print the dependency graph in Graphviz DOT format.");
   console.log("  --target ID   Print stages for the target and all its prerequisites only.");
   console.log("  --impact ID   List the changed task and its downstream dependents in execution order.");
+  console.log("  --redundant   Show dependencies implied by a longer path.");
   console.log("Invalid workflows, including invalid unrelated tasks, exit with status 1.");
   process.exitCode = 0;
-} else if (args.length && !scoped && !(args.length === 1 && args[0] === "--dot")) {
+} else if (args.length && !scoped && !(args.length === 1 && ["--dot", "--redundant"].includes(args[0]))) {
   console.error(usage);
   process.exitCode = 1;
 } else {
@@ -41,6 +42,8 @@ function main() {
       const selected = stages.map(stage => stage.filter(id => needed.has(id))).filter(stage => stage.length);
       const output = downstream ? { affected: selected.flat() } : { stages: selected };
       console.log(JSON.stringify(output));
+    } else if (args[0] === "--redundant") {
+      console.log(JSON.stringify({ redundant: redundantEdges(workflow) }));
     } else if (!args.length) {
       console.log(JSON.stringify({ stages }));
     } else {
@@ -57,4 +60,30 @@ function main() {
     console.error(error instanceof SyntaxError ? "Invalid workflow JSON." : error.message);
     process.exitCode = 1;
   }
+}
+
+// Search without each direct edge to produce a shortest alternate path.
+// The input limits (50 tasks, 200 edges) keep repeated BFS inexpensive.
+function redundantEdges({ tasks, dependencies }) {
+  const children = new Map(tasks.map(task => [task.id, []]));
+  for (const { before, after } of dependencies) children.get(before).push(after);
+  const result = [];
+  for (const { before, after } of dependencies) {
+    const parent = new Map([[before, null]]);
+    const queue = [before];
+    for (const id of queue) {
+      if (parent.has(after)) break;
+      for (const child of children.get(id)) {
+        if (id === before && child === after) continue;
+        if (parent.has(child)) continue;
+        parent.set(child, id);
+        queue.push(child);
+      }
+    }
+    if (!parent.has(after)) continue;
+    const path = [];
+    for (let id = after; id !== null; id = parent.get(id)) path.push(id);
+    result.push({ before, after, path: path.reverse() });
+  }
+  return result;
 }

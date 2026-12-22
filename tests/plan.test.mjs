@@ -64,3 +64,17 @@ test("impact includes the changed task and downstream joins once, excluding othe
   assert.deepEqual(JSON.parse(run(input, "--impact", "4").stdout), { affected: [4] });
   assert.equal(run(input, "--impact", "6").status, 1);
 });
+
+test("redundancy audit reports only shortcuts and includes shortest alternate paths", () => {
+  const input = JSON.stringify({
+    tasks: [1, 2, 3, 4, 5].map(id => ({ id, name: String(id) })),
+    dependencies: [[1, 2], [2, 3], [3, 4], [1, 5], [5, 4], [1, 4]].map(([before, after]) => ({ before, after })),
+  });
+  assert.deepEqual(JSON.parse(run(input, "--redundant").stdout), {
+    redundant: [{ before: 1, after: 4, path: [1, 5, 4] }],
+  });
+  assert.deepEqual(JSON.parse(run(JSON.stringify({ tasks, dependencies }), "--redundant").stdout),
+    { redundant: [] });
+  const cycle = { tasks, dependencies: [...dependencies, { before: 2, after: 1 }] };
+  assert.equal(run(JSON.stringify(cycle), "--redundant").status, 1);
+});

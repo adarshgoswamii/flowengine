@@ -154,3 +154,14 @@ node plan.mjs --impact 2 < release-example.json
 ```
 
 The list contains Build and all its downstream dependents in topological order. A shared dependent appears once. Lint and Audit remain reusable if their inputs are unchanged. This is an invalidation list. If prerequisite outputs are missing, use `--target` to plan a clean build. Traversal takes O(V + E) time.
+
+### Audit redundant dependencies
+
+A direct Build → Ship dependency adds no ordering constraint if Build → Test → Ship already exists. Find such shortcuts before editing the graph.
+
+```sh
+echo '{"tasks":[{"id":1,"name":"Build"},{"id":2,"name":"Test"},{"id":3,"name":"Ship"}],"dependencies":[{"before":1,"after":2},{"before":2,"after":3},{"before":1,"after":3}]}' | node plan.mjs --redundant
+# {"redundant":[{"before":1,"after":3,"path":[1,2,3]}]}
+```
+
+The command leaves the input unchanged. Each finding includes a shortest alternate path, found by skipping the direct edge during breadth-first search. The audit takes O(E × (V + E)) time on validated graphs of up to 50 tasks and 200 edges. Review edges that also convey artifact transfers before removing them.
