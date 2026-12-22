@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { estimateWorkflow, scheduleWorkflow, nextTaskId, normalizeWorkflow, planWorkflow } from "../graph.mjs";
+import { planCapacity, estimateWorkflow, scheduleWorkflow, nextTaskId, normalizeWorkflow, planWorkflow } from "../graph.mjs";
 
 const tasks = [
   { id: 1, name: "Build" }, { id: 2, name: "Test" }, { id: 3, name: "Deploy" }, { id: 4, name: "Review" },
@@ -182,4 +182,37 @@ test("estimate CLI accepts a worker limit and rejects ambiguous input without em
     assert.equal(bad.stdout, "");
     assert.match(bad.stderr, /Usage/);
   }
+});
+
+test("deadline planning skips provably insufficient pools and reports missed trials", () => {
+  const plan = planCapacity(release, 9);
+  assert.equal(plan.totalWork, 18);
+  assert.equal(plan.minimumWorkersByWork, 2);
+  assert.deepEqual(plan.trials, [{ workers: 2, duration: 10 }, { workers: 3, duration: 8 }]);
+  assert.deepEqual(plan.schedule, scheduleWorkflow(release, 3));
+  assert.equal(planCapacity(release, 18).schedule.workers, 1);
+  assert.equal(planCapacity(release, 10).schedule.workers, 2);
+  assert.equal(planCapacity(release, 8).schedule.workers, 3);
+});
+
+test("impossible deadlines return a critical path bound without simulating pools", () => {
+  const plan = planCapacity(release, 7);
+  assert.equal(plan.criticalPathDuration, 8);
+  assert.deepEqual(plan.trials, []);
+  assert.equal(plan.schedule, null);
+  for (const deadline of [0, -1, 1.5, '10', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => planCapacity(release, deadline), /Deadline/);
+  }
+  assert.throws(() => planCapacity({ tasks: [], dependencies: [] }, 1), /at least one/);
+});
+
+test("a third worker can delay the critical chain even when two workers meet the deadline", () => {
+  const workflow = {
+    tasks: [9, 10, 4, 7, 7, 3, 4, 8, 9, 9].map((duration, i) =>
+      ({ id: i + 1, name: 'Job ' + i, duration })),
+    dependencies: [[2,5], [2,7], [3,10], [4,5], [4,7], [5,9], [6,8], [6,9], [7,9], [7,10], [9,10]]
+      .map(([before, after]) => ({ before, after })),
+  };
+  assert.equal(scheduleWorkflow(workflow, 3).duration, 37);
+  assert.equal(planCapacity(workflow, 35).schedule.workers, 2);
 });

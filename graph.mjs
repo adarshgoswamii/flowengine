@@ -220,3 +220,33 @@ export function scheduleWorkflow(value, workers) {
     assignments,
   };
 }
+
+/** Find the smallest pool meeting the deadline under scheduleWorkflow's policy. */
+export function planCapacity(value, deadline) {
+  if (!Number.isSafeInteger(deadline) || deadline < 1) {
+    throw new Error("Deadline must be a positive safe integer.");
+  }
+  const estimate = estimateWorkflow(value);
+  const work = value.tasks.reduce((sum, task) => sum + task.duration, 0);
+  const result = {
+    deadline,
+    criticalPathDuration: estimate.duration,
+    totalWork: work,
+    minimumWorkersByWork: Math.ceil(work / deadline),
+    trials: [],
+    schedule: null,
+  };
+  if (estimate.duration > deadline) return result;
+
+  // More slots can change dispatch order and increase makespan. Never binary search.
+  // One slot per task always realizes the unlimited-worker critical path.
+  for (let workers = result.minimumWorkersByWork; workers <= value.tasks.length; workers++) {
+    const schedule = scheduleWorkflow(value, workers);
+    result.trials.push({ workers, duration: schedule.duration });
+    if (schedule.duration <= deadline) {
+      result.schedule = schedule;
+      break;
+    }
+  }
+  return result;
+}
