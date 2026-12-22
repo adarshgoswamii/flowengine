@@ -143,3 +143,24 @@ for n in 1 2 3; do node estimate.mjs --workers "$n" < release-example.json; done
 | 3 | 8 | Lint also starts at minute 0. The Build → Test chain determines completion. |
 
 The JSON reports `duration`, the unlimited-worker lower bound `criticalPathDuration`, and ordered `assignments` with task ID, one-based worker number, start and finish. Workers can take another task at the exact finish time. The scheduler prioritizes ready tasks with the longest remaining dependency chain by duration, breaking ties by smaller ID. This deterministic heuristic produces a feasible plan without guaranteeing the shortest possible schedule. It assumes identical workers, fixed durations, and no retries or setup overhead. It only simulates execution.
+
+### Find a runner pool for a deadline
+
+Using the release example above, ask which pool can finish within nine minutes.
+
+```sh
+node estimate.mjs --deadline 9 < release-example.json
+```
+
+The four jobs require 18 worker-minutes. Even with perfect utilization, one runner cannot finish in nine minutes. Two runners take 10 minutes in this simulation. Three finish in eight. Read `schedule.workers` for the first successful pool and `schedule.assignments` for the execution plan.
+
+| Deadline | Pools tried (workers → minutes) | Result |
+| --- | --- | --- |
+| 7 | None | The eight-minute critical path exceeds the deadline |
+| 9 | 2 → 10, 3 → 8 | 3 runners |
+| 10 | 2 → 10 | 2 runners |
+| 18 | 1 → 18 | 1 runner |
+
+Use a positive integer in the same unit as task durations. An impossible deadline returns exit status 0 with `schedule: null` and the critical path duration. Invalid input exits with status 1. Choose either `--workers` or `--deadline` per invocation.
+
+The search starts at `ceil(totalWork / deadline)` and tries successively larger pools up to the task count. Extra runners can change dispatch order and sometimes increase completion time, so a binary search could skip a feasible pool. The result is the smallest pool that works under this scheduler's priority rule. A different task order may use fewer runners.
