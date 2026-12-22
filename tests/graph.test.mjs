@@ -216,3 +216,20 @@ test("a third worker can delay the critical chain even when two workers meet the
   assert.equal(scheduleWorkflow(workflow, 3).duration, 37);
   assert.equal(planCapacity(workflow, 35).schedule.workers, 2);
 });
+
+test("deadline CLI distinguishes impossible targets from malformed requests", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [command, "--deadline", ...args],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  for (const deadline of [7, 9]) {
+    const result = run(String(deadline));
+    assert.equal(result.status, 0);
+    assert.deepEqual(JSON.parse(result.stdout), planCapacity(release, deadline));
+  }
+  for (const args of [[], ["0"], ["1.2"], ["9", "--workers", "2"]]) {
+    const result = run(...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /Usage/);
+  }
+});
