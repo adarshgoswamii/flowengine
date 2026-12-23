@@ -183,3 +183,20 @@ test("estimate CLI accepts a worker limit and rejects ambiguous input without em
     assert.match(bad.stderr, /Usage/);
   }
 });
+
+test("compare bounds huge pools by task count and prefers fewer workers on ties", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = n => spawnSync(process.execPath, [command, "--compare", n],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  assert.deepEqual(JSON.parse(run(String(Number.MAX_SAFE_INTEGER)).stdout), {
+    criticalPathDuration: 8, best: { workers: 3, duration: 8 },
+    scenarios: [
+      { workers: 1, duration: 18, gap: 10 },
+      { workers: 2, duration: 10, gap: 2 },
+      { workers: 3, duration: 8, gap: 0 },
+      { workers: 4, duration: 8, gap: 0 },
+    ],
+  });
+  assert.deepEqual(JSON.parse(run("2").stdout).best, { workers: 2, duration: 10 });
+  assert.equal(run("0").status, 1);
+});

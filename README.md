@@ -165,3 +165,11 @@ echo '{"tasks":[{"id":1,"name":"Build"},{"id":2,"name":"Test"},{"id":3,"name":"S
 ```
 
 The command leaves the input unchanged. Each finding includes a shortest alternate path, found by skipping the direct edge during breadth-first search. The audit takes O(E × (V + E)) time on validated graphs of up to 50 tasks and 200 edges. Review edges that also convey artifact transfers before removing them.
+
+### Find the smallest runner pool with the best simulated time
+
+```sh
+node estimate.mjs --compare 4 < release-example.json
+```
+
+For the release example, one through four workers finish in 18, 10, 8 and 8 time units. The command recommends three workers in `best`. Each scenario reports the `gap` above the unlimited-worker critical path. The comparison simulates every pool size up to the requested limit or task count, whichever is smaller. It favors the smaller pool on ties. Results depend on the scheduling heuristic and exclude runner startup costs.
