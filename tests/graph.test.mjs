@@ -200,3 +200,20 @@ test("compare bounds huge pools by task count and prefers fewer workers on ties"
   assert.deepEqual(JSON.parse(run("2").stdout).best, { workers: 2, duration: 10 });
   assert.equal(run("0").status, 1);
 });
+
+test("halving one task accounts for competing paths, tied paths and integer rounding", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = workflow => spawnSync(process.execPath, [command, "--halve"],
+    { input: JSON.stringify(workflow), encoding: "utf8" });
+  assert.deepEqual(JSON.parse(run(release).stdout), {
+    baseline: 8, scenarios: [
+      { id: 2, reduced: 1, duration: 7, saved: 1 },
+      { id: 3, reduced: 3, duration: 7, saved: 1 },
+      { id: 1, reduced: 2, duration: 8, saved: 0 },
+      { id: 4, reduced: 4, duration: 8, saved: 0 },
+    ],
+  });
+  const parallel = { tasks: tasks.map(task => ({ ...task, duration: 4 })), dependencies: [] };
+  assert.ok(JSON.parse(run(parallel).stdout).scenarios.every(row => row.saved === 0));
+  assert.equal(run({ tasks, dependencies: [] }).status, 1);
+});

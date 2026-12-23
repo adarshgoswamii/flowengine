@@ -173,3 +173,11 @@ node estimate.mjs --compare 4 < release-example.json
 ```
 
 For the release example, one through four workers finish in 18, 10, 8 and 8 time units. The command recommends three workers in `best`. Each scenario reports the `gap` above the unlimited-worker critical path. The comparison simulates every pool size up to the requested limit or task count, whichever is smaller. It favors the smaller pool on ties. Results depend on the scheduling heuristic and exclude runner startup costs.
+
+### Choose a CI optimization to investigate
+
+```sh
+node estimate.mjs --halve < release-example.json
+```
+
+Each scenario halves one task duration, rounding up, and recomputes the unlimited-worker finish time. Results are ranked by time saved, then task ID. In the release example, cutting Test from 6 to 3 saves only 1 overall because Audit still takes 7. Optimizing Build from 2 to 1 yields the same saving. These are independent experiments, so do not add the savings together.
