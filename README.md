@@ -190,3 +190,12 @@ node estimate.mjs --deadline 10 < release-example.json
 ```
 
 Set a positive integer budget in the same units as task durations. This checks every pool size up to the task count and selects the smallest that meets the budget under the built-in scheduling heuristic. A different task ordering might need fewer runners. A budget of 7 is below the critical path, so even unlimited runners cannot meet it. In that case the command emits null for both pool size and duration and exits 2. Invalid input exits 1.
+
+### Resume after an interrupted run
+
+```sh
+node plan.mjs --resume 2 < release-example.json
+# {"stages":[[1,3,4]]}
+```
+
+If Build completed and its output is still available, Test can start alongside Lint and Audit. Pass all completed IDs separated by commas. Each completed task must include all its prerequisites in that list. Unknown IDs, duplicates and incomplete prerequisite histories fail validation. When everything is complete the planner returns empty stages. The planner trusts your checkpoint and does not check stored artifacts or execute tasks.

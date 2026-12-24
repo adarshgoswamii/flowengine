@@ -235,3 +235,16 @@ test("deadline chooses the smallest feasible pool and distinguishes impossible f
   });
   assert.equal(run("-1").status, 1);
 });
+
+test("resume promotes newly ready tasks and rejects inconsistent checkpoints", () => {
+  const command = fileURLToPath(new URL("../plan.mjs", import.meta.url));
+  const run = ids => spawnSync(process.execPath, [command, "--resume", ids],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  assert.deepEqual(JSON.parse(run("2").stdout), { stages: [[1, 3, 4]] });
+  assert.deepEqual(JSON.parse(run("1,2,3,4").stdout), { stages: [] });
+  for (const ids of ["3", "1,1", "99", "2,"]) {
+    const bad = run(ids);
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, "");
+  }
+});

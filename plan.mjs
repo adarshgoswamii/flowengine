@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { normalizeWorkflow, planWorkflow } from "./graph.mjs";
 
-const usage = "Usage: node plan.mjs [--dot | --redundant | --target ID | --impact ID] < workflow.json";
+const usage = "Usage: node plan.mjs [--dot | --redundant | --target ID | --impact ID | --resume ID[,ID...]] < workflow.json";
 const args = process.argv.slice(2);
+const resume = args.length === 2 && args[0] === "--resume" && /^[1-9]\d*(,[1-9]\d*)*$/.test(args[1]);
 const scoped = args.length === 2 && ["--target", "--impact"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
   && Number.isSafeInteger(Number(args[1]));
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
@@ -10,11 +11,12 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("Reads JSON tasks and dependencies from stdin and prints parallel stages as JSON.");
   console.log("  --dot         Print the dependency graph in Graphviz DOT format.");
   console.log("  --target ID   Print stages for the target and all its prerequisites only.");
+  console.log("  --resume IDs  Replan unfinished work given comma-separated completed task IDs.");
   console.log("  --impact ID   List the changed task and its downstream dependents in execution order.");
   console.log("  --redundant   Show dependencies implied by a longer path.");
   console.log("Invalid workflows, including invalid unrelated tasks, exit with status 1.");
   process.exitCode = 0;
-} else if (args.length && !scoped && !(args.length === 1 && ["--dot", "--redundant"].includes(args[0]))) {
+} else if (args.length && !resume && !scoped && !(args.length === 1 && ["--dot", "--redundant"].includes(args[0]))) {
   console.error(usage);
   process.exitCode = 1;
 } else {
@@ -26,7 +28,25 @@ function main() {
     const workflow = normalizeWorkflow(JSON.parse(readFileSync(0, "utf8")));
     if (!workflow.tasks.length) throw new Error("Provide at least one task.");
     const stages = planWorkflow(workflow);
-    if (scoped) {
+    if (resume) {
+      const ids = args[1].split(",").map(Number);
+      const done = new Set(ids);
+      const known = new Set(workflow.tasks.map(task => task.id));
+      if (done.size !== ids.length || ids.some(id => !known.has(id))) {
+        throw new Error("Completed IDs must be unique tasks in this workflow.");
+      }
+      for (const { before, after } of workflow.dependencies) {
+        if (done.has(after) && !done.has(before)) {
+          throw new Error(`Completed task ${after} requires completed task ${before}.`);
+        }
+      }
+      // Removing completed roots can move a later task into the first stage.
+      const remaining = planWorkflow({
+        tasks: workflow.tasks.filter(task => !done.has(task.id)),
+        dependencies: workflow.dependencies.filter(edge => !done.has(edge.before)),
+      });
+      console.log(JSON.stringify({ stages: remaining }));
+    } else if (scoped) {
       const target = Number(args[1]);
       const downstream = args[0] === "--impact";
       const adjacent = new Map(workflow.tasks.map(task => [task.id, []]));
