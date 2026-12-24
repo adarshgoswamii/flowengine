@@ -181,3 +181,12 @@ node estimate.mjs --halve < release-example.json
 ```
 
 Each scenario halves one task duration, rounding up, and recomputes the unlimited-worker finish time. Results are ranked by time saved, then task ID. In the release example, cutting Test from 6 to 3 saves only 1 overall because Audit still takes 7. Optimizing Build from 2 to 1 yields the same saving. These are independent experiments, so do not add the savings together.
+
+### Size a runner pool for a release deadline
+
+```sh
+node estimate.mjs --deadline 10 < release-example.json
+# {"deadline":10,"criticalPathDuration":8,"minimumWorkers":2,"duration":10}
+```
+
+Set a positive integer budget in the same units as task durations. This checks every pool size up to the task count and selects the smallest that meets the budget under the built-in scheduling heuristic. A different task ordering might need fewer runners. A budget of 7 is below the critical path, so even unlimited runners cannot meet it. In that case the command emits null for both pool size and duration and exits 2. Invalid input exits 1.

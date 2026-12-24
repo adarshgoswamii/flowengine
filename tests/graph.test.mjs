@@ -217,3 +217,21 @@ test("halving one task accounts for competing paths, tied paths and integer roun
   assert.ok(JSON.parse(run(parallel).stdout).scenarios.every(row => row.saved === 0));
   assert.equal(run({ tasks, dependencies: [] }).status, 1);
 });
+
+test("deadline chooses the smallest feasible pool and distinguishes impossible from invalid", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = limit => spawnSync(process.execPath, [command, "--deadline", limit],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  const exact = run("10");
+  assert.equal(exact.status, 0);
+  assert.deepEqual(JSON.parse(exact.stdout), {
+    deadline: 10, criticalPathDuration: 8, minimumWorkers: 2, duration: 10,
+  });
+  assert.equal(JSON.parse(run("9").stdout).minimumWorkers, 3);
+  const missed = run("7");
+  assert.equal(missed.status, 2);
+  assert.deepEqual(JSON.parse(missed.stdout), {
+    deadline: 7, criticalPathDuration: 8, minimumWorkers: null, duration: null,
+  });
+  assert.equal(run("-1").status, 1);
+});
