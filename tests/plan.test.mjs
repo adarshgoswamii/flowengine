@@ -78,3 +78,17 @@ test("redundancy audit reports only shortcuts and includes shortest alternate pa
   const cycle = { tasks, dependencies: [...dependencies, { before: 2, after: 1 }] };
   assert.equal(run(JSON.stringify(cycle), "--redundant").status, 1);
 });
+
+test("batch plans deduplicate common inputs and downstream outputs across changed roots", () => {
+  const input = JSON.stringify({
+    tasks: [1, 2, 3, 4, 5].map(id => ({ id, name: String(id) })),
+    dependencies: [[1, 2], [1, 3], [2, 4], [3, 4]].map(([before, after]) => ({ before, after })),
+  });
+  assert.deepEqual(JSON.parse(run(input, "--target", "3,2,3").stdout), { stages: [[1], [2, 3]] });
+  assert.deepEqual(JSON.parse(run(input, "--impact", "3,2").stdout), { affected: [2, 3, 4] });
+  for (const ids of ["1,6", "1,,3", "1,0", "1,"]) {
+    const result = run(input, "--target", ids);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+  }
+});

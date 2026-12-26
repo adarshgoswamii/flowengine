@@ -1,18 +1,18 @@
 import { readFileSync } from "node:fs";
 import { normalizeWorkflow, planWorkflow } from "./graph.mjs";
 
-const usage = "Usage: node plan.mjs [--dot | --redundant | --target ID | --impact ID | --resume ID[,ID...]] < workflow.json";
+const usage = "Usage: node plan.mjs [--dot | --redundant | --target ID[,ID...] | --impact ID[,ID...] | --resume ID[,ID...]] < workflow.json";
 const args = process.argv.slice(2);
-const resume = args.length === 2 && args[0] === "--resume" && /^[1-9]\d*(,[1-9]\d*)*$/.test(args[1]);
-const scoped = args.length === 2 && ["--target", "--impact"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
-  && Number.isSafeInteger(Number(args[1]));
+const idList = args.length === 2 && /^[1-9]\d*(,[1-9]\d*)*$/.test(args[1]);
+const resume = idList && args[0] === "--resume";
+const scoped = idList && ["--target", "--impact"].includes(args[0]);
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Reads JSON tasks and dependencies from stdin and prints parallel stages as JSON.");
   console.log("  --dot         Print the dependency graph in Graphviz DOT format.");
-  console.log("  --target ID   Print stages for the target and all its prerequisites only.");
+  console.log("  --target IDs  Plan comma-separated targets and their shared prerequisites.");
   console.log("  --resume IDs  Replan unfinished work given comma-separated completed task IDs.");
-  console.log("  --impact ID   List the changed task and its downstream dependents in execution order.");
+  console.log("  --impact IDs  List changed tasks and downstream dependents once in execution order.");
   console.log("  --redundant   Show dependencies implied by a longer path.");
   console.log("Invalid workflows, including invalid unrelated tasks, exit with status 1.");
   process.exitCode = 0;
@@ -47,15 +47,16 @@ function main() {
       });
       console.log(JSON.stringify({ stages: remaining }));
     } else if (scoped) {
-      const target = Number(args[1]);
+      const needed = new Set(args[1].split(",").map(Number));
       const downstream = args[0] === "--impact";
       const adjacent = new Map(workflow.tasks.map(task => [task.id, []]));
-      if (!adjacent.has(target)) throw new Error("Unknown target task ID.");
+      for (const id of needed) {
+        if (!adjacent.has(id)) throw new Error("Unknown target task ID.");
+      }
       for (const { before, after } of workflow.dependencies) {
         if (downstream) adjacent.get(before).push(after);
         else adjacent.get(after).push(before);
       }
-      const needed = new Set([target]);
       for (const id of needed) {
         for (const neighbor of adjacent.get(id)) needed.add(neighbor);
       }

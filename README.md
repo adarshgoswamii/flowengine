@@ -199,3 +199,14 @@ node plan.mjs --resume 2 < release-example.json
 ```
 
 If Build completed and its output is still available, Test can start alongside Lint and Audit. Pass all completed IDs separated by commas. Each completed task must include all its prerequisites in that list. Unknown IDs, duplicates and incomplete prerequisite histories fail validation. When everything is complete the planner returns empty stages. The planner trusts your checkpoint and does not check stored artifacts or execute tasks.
+
+### Batch several CI targets or source changes
+
+Use comma-separated IDs to traverse the graph once, even when two builds share inputs. Repeated IDs collapse into one task. An unknown ID rejects the entire request. Using the release example above,
+
+```sh
+node plan.mjs --target 3,4 < release-example.json
+# {"stages":[[2,4],[3]]}
+node plan.mjs --impact 1,2 < release-example.json
+# {"affected":[1,2,3]}
+```
