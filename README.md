@@ -210,3 +210,16 @@ node plan.mjs --target 3,4 < release-example.json
 node plan.mjs --impact 1,2 < release-example.json
 # {"affected":[1,2,3]}
 ```
+
+### Explain why a change invalidates a task
+
+Trace a changed input to a downstream job using the release example.
+
+```sh
+node plan.mjs --why 2 3 < release-example.json
+# {"path":[2,3]}
+node plan.mjs --why 2 4 < release-example.json
+# {"path":null}
+```
+
+Breadth-first search returns a directed chain with the fewest edges in O(V + E) time. Input dependency order breaks ties. A task reaches itself in zero steps. A missing task ID exits with status 1, while two known tasks with no path in that direction return a null path.

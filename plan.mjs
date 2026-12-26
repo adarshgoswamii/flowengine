@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
 import { normalizeWorkflow, planWorkflow } from "./graph.mjs";
 
-const usage = "Usage: node plan.mjs [--dot | --redundant | --target ID[,ID...] | --impact ID[,ID...] | --resume ID[,ID...]] < workflow.json";
+const usage = "Usage: node plan.mjs [--why FROM TO | --dot | --redundant | --target ID[,ID...] | --impact ID[,ID...] | --resume ID[,ID...]] < workflow.json";
 const args = process.argv.slice(2);
 const idList = args.length === 2 && /^[1-9]\d*(,[1-9]\d*)*$/.test(args[1]);
+const explain = args.length === 3 && args[0] === "--why" && args.slice(1).every(id => /^[1-9]\d*$/.test(id));
 const resume = idList && args[0] === "--resume";
 const scoped = idList && ["--target", "--impact"].includes(args[0]);
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Reads JSON tasks and dependencies from stdin and prints parallel stages as JSON.");
+  console.log("  --why FROM TO  Show a shortest dependency chain, or null if unrelated in this direction.");
   console.log("  --dot         Print the dependency graph in Graphviz DOT format.");
   console.log("  --target IDs  Plan comma-separated targets and their shared prerequisites.");
   console.log("  --resume IDs  Replan unfinished work given comma-separated completed task IDs.");
@@ -16,7 +18,7 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("  --redundant   Show dependencies implied by a longer path.");
   console.log("Invalid workflows, including invalid unrelated tasks, exit with status 1.");
   process.exitCode = 0;
-} else if (args.length && !resume && !scoped && !(args.length === 1 && ["--dot", "--redundant"].includes(args[0]))) {
+} else if (args.length && !explain && !resume && !scoped && !(args.length === 1 && ["--dot", "--redundant"].includes(args[0]))) {
   console.error(usage);
   process.exitCode = 1;
 } else {
@@ -28,7 +30,12 @@ function main() {
     const workflow = normalizeWorkflow(JSON.parse(readFileSync(0, "utf8")));
     if (!workflow.tasks.length) throw new Error("Provide at least one task.");
     const stages = planWorkflow(workflow);
-    if (resume) {
+    if (explain) {
+      const [from, to] = args.slice(1).map(Number);
+      const children = childIndex(workflow);
+      if (!children.has(from) || !children.has(to)) throw new Error("Unknown task ID.");
+      console.log(JSON.stringify({ path: shortestPath(children, from, to) }));
+    } else if (resume) {
       const ids = args[1].split(",").map(Number);
       const done = new Set(ids);
       const known = new Set(workflow.tasks.map(task => task.id));
@@ -83,28 +90,38 @@ function main() {
   }
 }
 
-// Search without each direct edge to produce a shortest alternate path.
-// The input limits (50 tasks, 200 edges) keep repeated BFS inexpensive.
-function redundantEdges({ tasks, dependencies }) {
+function childIndex({ tasks, dependencies }) {
   const children = new Map(tasks.map(task => [task.id, []]));
   for (const { before, after } of dependencies) children.get(before).push(after);
-  const result = [];
-  for (const { before, after } of dependencies) {
-    const parent = new Map([[before, null]]);
-    const queue = [before];
-    for (const id of queue) {
-      if (parent.has(after)) break;
-      for (const child of children.get(id)) {
-        if (id === before && child === after) continue;
-        if (parent.has(child)) continue;
-        parent.set(child, id);
-        queue.push(child);
-      }
+  return children;
+}
+
+// A breadth-first search records only the first predecessor for each task.
+function shortestPath(children, from, to, skipDirect = false) {
+  const parent = new Map([[from, null]]);
+  const queue = [from];
+  for (const id of queue) {
+    if (parent.has(to)) break;
+    for (const child of children.get(id)) {
+      if (skipDirect && id === from && child === to) continue;
+      if (parent.has(child)) continue;
+      parent.set(child, id);
+      queue.push(child);
     }
-    if (!parent.has(after)) continue;
-    const path = [];
-    for (let id = after; id !== null; id = parent.get(id)) path.push(id);
-    result.push({ before, after, path: path.reverse() });
+  }
+  if (!parent.has(to)) return null;
+  const path = [];
+  for (let id = to; id !== null; id = parent.get(id)) path.push(id);
+  return path.reverse();
+}
+
+// The input limits (50 tasks, 200 edges) keep repeated BFS inexpensive.
+function redundantEdges(workflow) {
+  const children = childIndex(workflow);
+  const result = [];
+  for (const { before, after } of workflow.dependencies) {
+    const path = shortestPath(children, before, after, true);
+    if (path) result.push({ before, after, path });
   }
   return result;
 }

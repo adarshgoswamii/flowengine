@@ -92,3 +92,16 @@ test("batch plans deduplicate common inputs and downstream outputs across change
     assert.equal(result.stdout, "");
   }
 });
+
+test("explain selects a shortest directed dependency path and distinguishes missing IDs", () => {
+  const input = JSON.stringify({
+    tasks: [1, 2, 3, 4, 5].map(id => ({ id, name: String(id) })),
+    dependencies: [[1, 2], [2, 3], [3, 4], [1, 5], [5, 4]].map(([before, after]) => ({ before, after })),
+  });
+  const why = (a, b) => run(input, "--why", String(a), String(b));
+  assert.deepEqual(JSON.parse(why(1, 4).stdout), { path: [1, 5, 4] });
+  assert.deepEqual(JSON.parse(why(4, 1).stdout), { path: null });
+  assert.deepEqual(JSON.parse(why(1, 1).stdout), { path: [1] });
+  assert.equal(why(1, 6).status, 1);
+  assert.equal(why(0, 4).status, 1);
+});
