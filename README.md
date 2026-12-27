@@ -232,3 +232,12 @@ node estimate.mjs --utilization 6 < release-example.json
 ```
 
 For a fixed pool reserved from workflow start through completion, six runners supply 48 runner-time units. Tasks consume 18 and three runners never receive work. Compare with three runners to see whether provisioning fewer would delay the release. This estimate excludes startup and billing overhead. Capacity beyond the safe integer range exits with status 1.
+
+### Check a per-job timeout before running CI
+
+```sh
+node estimate.mjs --timeout 6 < release-example.json
+# {"limit":6,"timedOut":[4],"blocked":[]}
+```
+
+Audit takes seven units and times out. Test takes exactly six and succeeds because queue time is excluded. Independent jobs continue. Each descendant of a failed dependency is blocked, even if it would also exceed the limit. This assumes no retries and no fail-fast cancellation. Exit codes are 0 for success, 2 for predicted timeouts and 1 for invalid inputs.

@@ -259,3 +259,18 @@ test("utilization includes unused runners and rejects inexact capacity", () => {
   assert.equal(JSON.parse(run("1").stdout).utilizationPercent, 100);
   assert.equal(run(String(Number.MAX_SAFE_INTEGER)).status, 1);
 });
+
+test("per-task timeout distinguishes actual timeouts from blocked descendants", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = (limit, workflow = release) => spawnSync(process.execPath, [command, "--timeout", limit],
+    { input: JSON.stringify(workflow), encoding: "utf8" });
+  assert.equal(run("7").status, 0);
+  assert.equal(run("0").status, 1);
+  const missed = run("6");
+  assert.equal(missed.status, 2);
+  assert.deepEqual(JSON.parse(missed.stdout), { limit: 6, timedOut: [4], blocked: [] });
+  const chain = { tasks: release.tasks.toReversed(), dependencies: [
+    { before: 3, after: 4 }, { before: 1, after: 3 }, { before: 2, after: 3 },
+  ] };
+  assert.deepEqual(JSON.parse(run("2", chain).stdout), { limit: 2, timedOut: [1], blocked: [3, 4] });
+});

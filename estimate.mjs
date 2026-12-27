@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--workers N | --utilization N | --compare N | --deadline N | --halve] < workflow.json";
+const usage = "Usage: node estimate.mjs [--workers N | --utilization N | --compare N | --deadline N | --timeout N | --halve] < workflow.json";
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Every task needs a duration (positive integer in one common unit).");
@@ -11,8 +11,9 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("--utilization N reports busy and idle worker time for a fixed pool.");
   console.log("--compare N compares runner counts from one to N, capped at the number of tasks.");
   console.log("--deadline N finds the smallest simulated pool meeting a time budget. Exit 2 if impossible.");
+  console.log("--timeout N lists jobs exceeding a per-task limit and blocked dependents. Exit 2 on timeout.");
   console.log("--halve ranks individual task speedups by their effect on the unlimited-worker finish time.");
-} else if (args.length && !(args.length === 1 && args[0] === "--halve") && !(args.length === 2 && ["--workers", "--utilization", "--compare", "--deadline"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+} else if (args.length && !(args.length === 1 && args[0] === "--halve") && !(args.length === 2 && ["--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -22,6 +23,10 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
     const count = Number(args[1]);
     let result;
     if (args[0] === "--compare") result = compareWorkers(workflow, count);
+    else if (args[0] === "--timeout") {
+      result = timeoutImpact(workflow, count);
+      if (result.timedOut.length) process.exitCode = 2;
+    }
     else if (args[0] === "--deadline") {
       const { criticalPathDuration, scenarios } = compareWorkers(workflow, workflow?.tasks?.length);
       const match = scenarios.find(row => row.duration <= count);
@@ -73,4 +78,21 @@ function utilization(workflow, workers) {
   const used = new Set(assignments.map(job => job.worker)).size;
   return { workers, duration, unusedWorkers: workers - used, busy, idle: capacity - busy,
     utilizationPercent: Number((busy / capacity * 100).toFixed(2)) };
+}
+
+function timeoutImpact(workflow, limit) {
+  const { tasks } = estimateWorkflow(workflow);
+  const failed = new Set();
+  const parents = new Map(tasks.map(task => [task.id, []]));
+  for (const { before, after } of workflow.dependencies) parents.get(after).push(before);
+  const timedOut = [], blocked = [];
+  // Positive durations guarantee every prerequisite starts strictly earlier.
+  tasks.sort((a, b) => a.earliestStart - b.earliestStart || a.id - b.id);
+  for (const task of tasks) {
+    if (parents.get(task.id).some(id => failed.has(id))) blocked.push(task.id);
+    else if (task.earliestFinish - task.earliestStart > limit) timedOut.push(task.id);
+    else continue;
+    failed.add(task.id);
+  }
+  return { limit, timedOut, blocked };
 }
