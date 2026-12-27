@@ -223,3 +223,12 @@ node plan.mjs --why 2 4 < release-example.json
 ```
 
 Breadth-first search returns a directed chain with the fewest edges in O(V + E) time. Input dependency order breaks ties. A task reaches itself in zero steps. A missing task ID exits with status 1, while two known tasks with no path in that direction return a null path.
+
+### Estimate idle CI runner capacity
+
+```sh
+node estimate.mjs --utilization 6 < release-example.json
+# {"workers":6,"duration":8,"unusedWorkers":3,"busy":18,"idle":30,"utilizationPercent":37.5}
+```
+
+For a fixed pool reserved from workflow start through completion, six runners supply 48 runner-time units. Tasks consume 18 and three runners never receive work. Compare with three runners to see whether provisioning fewer would delay the release. This estimate excludes startup and billing overhead. Capacity beyond the safe integer range exits with status 1.

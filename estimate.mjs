@@ -2,16 +2,17 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--workers N | --compare N | --deadline N | --halve] < workflow.json";
+const usage = "Usage: node estimate.mjs [--workers N | --utilization N | --compare N | --deadline N | --halve] < workflow.json";
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Every task needs a duration (positive integer in one common unit).");
   console.log("By default, output the unlimited-worker duration, a critical path, and task timing and slack.");
   console.log("--workers N simulates N identical workers and reports each assignment and total duration.");
+  console.log("--utilization N reports busy and idle worker time for a fixed pool.");
   console.log("--compare N compares runner counts from one to N, capped at the number of tasks.");
   console.log("--deadline N finds the smallest simulated pool meeting a time budget. Exit 2 if impossible.");
   console.log("--halve ranks individual task speedups by their effect on the unlimited-worker finish time.");
-} else if (args.length && !(args.length === 1 && args[0] === "--halve") && !(args.length === 2 && ["--workers", "--compare", "--deadline"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+} else if (args.length && !(args.length === 1 && args[0] === "--halve") && !(args.length === 2 && ["--workers", "--utilization", "--compare", "--deadline"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -28,6 +29,7 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
         duration: match?.duration ?? null };
       if (!match) process.exitCode = 2;
     } else if (args[0] === "--workers") result = scheduleWorkflow(workflow, count);
+    else if (args[0] === "--utilization") result = utilization(workflow, count);
     else if (args[0] === "--halve") result = rankSpeedups(workflow);
     else result = estimateWorkflow(workflow);
     console.log(JSON.stringify(result));
@@ -61,4 +63,14 @@ function rankSpeedups(workflow) {
   });
   scenarios.sort((a, b) => b.saved - a.saved || a.id - b.id);
   return { baseline, scenarios };
+}
+
+function utilization(workflow, workers) {
+  const { duration, assignments } = scheduleWorkflow(workflow, workers);
+  const capacity = workers * duration;
+  if (!Number.isSafeInteger(capacity)) throw new Error("Pool capacity exceeds safe integer range.");
+  const busy = assignments.reduce((total, job) => total + (job.finish - job.start), 0);
+  const used = new Set(assignments.map(job => job.worker)).size;
+  return { workers, duration, unusedWorkers: workers - used, busy, idle: capacity - busy,
+    utilizationPercent: Number((busy / capacity * 100).toFixed(2)) };
 }

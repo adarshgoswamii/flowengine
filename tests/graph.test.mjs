@@ -248,3 +248,14 @@ test("resume promotes newly ready tasks and rejects inconsistent checkpoints", (
     assert.equal(bad.stdout, "");
   }
 });
+
+test("utilization includes unused runners and rejects inexact capacity", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = n => spawnSync(process.execPath, [command, "--utilization", n],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  assert.deepEqual(JSON.parse(run("6").stdout), {
+    workers: 6, duration: 8, unusedWorkers: 3, busy: 18, idle: 30, utilizationPercent: 37.5,
+  });
+  assert.equal(JSON.parse(run("1").stdout).utilizationPercent, 100);
+  assert.equal(run(String(Number.MAX_SAFE_INTEGER)).status, 1);
+});
