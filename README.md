@@ -136,6 +136,8 @@ JSON
 for n in 1 2 3; do node estimate.mjs --workers "$n" < release-example.json; done
 ```
 
+Run `node estimate.mjs --peak < release-example.json` to see when runners are busiest if every ready job starts immediately. The example needs three concurrent slots from time 0 up to time 3. At time 2, Test takes over Build’s slot. The report counts that slot once. Use `--deadline` to see whether delaying some jobs lets a smaller pool meet your target.
+
 | Workers | Finish time | What changes |
 | --- | --- | --- |
 | 1 | 18 | Every task runs sequentially. |

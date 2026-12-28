@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--workers N | --utilization N | --compare N | --deadline N | --timeout N | --halve] < workflow.json";
+const usage = "Usage: node estimate.mjs [--workers N | --utilization N | --compare N | --deadline N | --timeout N | --peak | --halve] < workflow.json";
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Every task needs a duration (positive integer in one common unit).");
@@ -12,8 +12,9 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("--compare N compares runner counts from one to N, capped at the number of tasks.");
   console.log("--deadline N finds the smallest simulated pool meeting a time budget. Exit 2 if impossible.");
   console.log("--timeout N lists jobs exceeding a per-task limit and blocked dependents. Exit 2 on timeout.");
+  console.log("--peak shows peak simultaneous jobs and the exact intervals for an earliest-start schedule.");
   console.log("--halve ranks individual task speedups by their effect on the unlimited-worker finish time.");
-} else if (args.length && !(args.length === 1 && args[0] === "--halve") && !(args.length === 2 && ["--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+} else if (args.length && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -46,6 +47,7 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
       if (!match) process.exitCode = 2;
     } else if (args[0] === "--workers") result = scheduleWorkflow(workflow, count);
     else if (args[0] === "--utilization") result = utilization(workflow, count);
+    else if (args[0] === "--peak") result = peakDemand(workflow);
     else if (args[0] === "--halve") result = rankSpeedups(workflow);
     else result = estimateWorkflow(workflow);
     console.log(JSON.stringify(result));
@@ -106,4 +108,30 @@ function timeoutImpact(workflow, limit) {
     failed.add(task.id);
   }
   return { limit, timedOut, blocked };
+}
+
+function peakDemand(workflow) {
+  const { duration, tasks } = estimateWorkflow(workflow);
+  const changes = new Map();
+  for (const { earliestStart, earliestFinish } of tasks) {
+    // Group starts and finishes at each timestamp to avoid double-counting handoffs.
+    changes.set(earliestStart, (changes.get(earliestStart) ?? 0) + 1);
+    changes.set(earliestFinish, (changes.get(earliestFinish) ?? 0) - 1);
+  }
+  let active = 0, peak = 0;
+  const windows = [];
+  let previous = 0;
+  for (const time of [...changes.keys()].sort((a, b) => a - b)) {
+    if (active > peak) {
+      peak = active;
+      windows.length = 0;
+    }
+    if (active === peak && previous < time) {
+      if (windows.at(-1)?.finish === previous) windows.at(-1).finish = time;
+      else windows.push({ start: previous, finish: time });
+    }
+    active += changes.get(time);
+    previous = time;
+  }
+  return { duration, peak, windows };
 }

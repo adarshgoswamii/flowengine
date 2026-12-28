@@ -287,3 +287,13 @@ test("deadline sizing agrees with exhaustive schedules across every budget", () 
       minimumWorkers: first < 0 ? null : first + 1, duration: scenarios[first] ?? null });
   }
 });
+
+test("peak demand merges simultaneous handoffs but preserves separate bursts", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = workflow => JSON.parse(spawnSync(process.execPath, [command, "--peak"],
+    { input: JSON.stringify(workflow), encoding: "utf8" }).stdout);
+  assert.deepEqual(run(release), { duration: 8, peak: 3, windows: [{ start: 0, finish: 3 }] });
+  const split = { tasks: release.tasks, dependencies: [{ before: 1, after: 3 }, { before: 1, after: 4 }] };
+  assert.deepEqual(run(split), { duration: 10, peak: 2,
+    windows: [{ start: 0, finish: 2 }, { start: 3, finish: 9 }] });
+});
