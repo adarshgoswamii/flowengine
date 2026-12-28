@@ -274,3 +274,16 @@ test("per-task timeout distinguishes actual timeouts from blocked descendants", 
   ] };
   assert.deepEqual(JSON.parse(run("2", chain).stdout), { limit: 2, timedOut: [1], blocked: [3, 4] });
 });
+
+test("deadline sizing agrees with exhaustive schedules across every budget", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const scenarios = release.tasks.map((_, i) => scheduleWorkflow(release, i + 1).duration);
+  for (const deadline of [7, 8, 9, 10, 17, 18, 19]) {
+    const run = spawnSync(process.execPath, [command, "--deadline", String(deadline)],
+      { input: JSON.stringify(release), encoding: "utf8" });
+    const first = scenarios.findIndex(duration => duration <= deadline);
+    assert.equal(run.status, first < 0 ? 2 : 0);
+    assert.deepEqual(JSON.parse(run.stdout), { deadline, criticalPathDuration: 8,
+      minimumWorkers: first < 0 ? null : first + 1, duration: scenarios[first] ?? null });
+  }
+});

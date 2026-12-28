@@ -28,8 +28,19 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
       if (result.timedOut.length) process.exitCode = 2;
     }
     else if (args[0] === "--deadline") {
-      const { criticalPathDuration, scenarios } = compareWorkers(workflow, workflow?.tasks?.length);
-      const match = scenarios.find(row => row.duration <= count);
+      const { duration: criticalPathDuration, tasks } = estimateWorkflow(workflow);
+      // Below the critical path no pool can succeed. Otherwise scan in order:
+      // heuristic schedules can be non-monotonic, so binary search is unsafe.
+      let match;
+      if (count >= criticalPathDuration) {
+        for (let workers = 1; workers <= tasks.length; workers++) {
+          const { duration } = scheduleWorkflow(workflow, workers);
+          if (duration <= count) {
+            match = { workers, duration };
+            break;
+          }
+        }
+      }
       result = { deadline: count, criticalPathDuration, minimumWorkers: match?.workers ?? null,
         duration: match?.duration ?? null };
       if (!match) process.exitCode = 2;
