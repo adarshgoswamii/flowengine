@@ -184,7 +184,9 @@ For the release example, one through four workers finish in 18, 10, 8 and 8 time
 node estimate.mjs --halve < release-example.json
 ```
 
-Each scenario halves one task duration, rounding up, and recomputes the unlimited-worker finish time. Results are ranked by time saved, then task ID. In the release example, cutting Test from 6 to 3 saves only 1 overall because Audit still takes 7. Optimizing Build from 2 to 1 yields the same saving. These are independent experiments, so do not add the savings together.
+For a limited pool, run `node estimate.mjs --halve 2 < release-example.json`. This reschedules every variant with two runners. A negative saving means the new priority order made the simulated finish later. With one runner, even reducing Lint from 3 to 2 saves one time unit.
+
+Without a runner count, each scenario halves one task duration, rounding up, and recomputes the unlimited-worker finish time. Results are ranked by time saved, then task ID. In the release example, cutting Test from 6 to 3 saves only 1 overall because Audit still takes 7. Optimizing Build from 2 to 1 yields the same saving. These are independent experiments, so do not add the savings together.
 
 ### Size a runner pool for a release deadline
 

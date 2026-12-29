@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --timeout N | --peak | --halve] < workflow.json";
+const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --timeout N | --peak | --halve [N]] < workflow.json";
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Every task needs a duration (positive integer in one common unit).");
@@ -14,8 +14,8 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("--deadline N finds the smallest simulated pool meeting a time budget. Exit 2 if impossible.");
   console.log("--timeout N lists jobs exceeding a per-task limit and blocked dependents. Exit 2 on timeout.");
   console.log("--peak shows peak simultaneous jobs and the exact intervals for an earliest-start schedule.");
-  console.log("--halve ranks individual task speedups by their effect on the unlimited-worker finish time.");
-} else if (args.length && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--queue", "--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+  console.log("--halve ranks individual task speedups by time saved. Supply N to reschedule with N runners.");
+} else if (args.length && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--halve", "--queue", "--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -50,7 +50,7 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
     else if (args[0] === "--workers") result = scheduleWorkflow(workflow, count);
     else if (args[0] === "--utilization") result = utilization(workflow, count);
     else if (args[0] === "--peak") result = peakDemand(workflow);
-    else if (args[0] === "--halve") result = rankSpeedups(workflow);
+    else if (args[0] === "--halve") result = rankSpeedups(workflow, args.length === 2 ? count : undefined);
     else result = estimateWorkflow(workflow);
     console.log(JSON.stringify(result));
   } catch (error) {
@@ -72,17 +72,19 @@ function compareWorkers(workflow, limit) {
   return { criticalPathDuration, best, scenarios };
 }
 
-function rankSpeedups(workflow) {
-  const { duration: baseline } = estimateWorkflow(workflow);
+function rankSpeedups(workflow, workers) {
+  // Changing one duration can also change runner priorities and contention.
+  const simulate = graph => workers === undefined ? estimateWorkflow(graph) : scheduleWorkflow(graph, workers);
+  const { duration: baseline } = simulate(workflow);
   const scenarios = workflow.tasks.map(({ id, duration }) => {
     const reduced = Math.ceil(duration / 2);
     const tasks = workflow.tasks.map(task => task.id === id ? { ...task, duration: reduced } : task);
     // Recompute the longest path because another branch may become critical.
-    const estimate = estimateWorkflow({ ...workflow, tasks });
+    const estimate = simulate({ ...workflow, tasks });
     return { id, reduced, duration: estimate.duration, saved: baseline - estimate.duration };
   });
   scenarios.sort((a, b) => b.saved - a.saved || a.id - b.id);
-  return { baseline, scenarios };
+  return workers === undefined ? { baseline, scenarios } : { workers, baseline, scenarios };
 }
 
 function utilization(workflow, workers) {

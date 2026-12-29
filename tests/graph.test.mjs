@@ -309,3 +309,20 @@ test("queue delay excludes upstream waits and uses the last parent at fan-in", (
   assert.ok(JSON.parse(run(4).stdout).jobs.every(job => job.wait === 0));
   assert.equal(run(0).status, 1);
 });
+
+test("bounded speedups account for jobs off the unlimited critical path", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = n => spawnSync(process.execPath, [command, "--halve", n],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  assert.equal(run("0").status, 1);
+  const one = JSON.parse(run("1").stdout);
+  assert.equal(one.baseline, 18);
+  assert.equal(one.scenarios.find(row => row.id === 1).saved, 1);
+  const two = JSON.parse(run("2").stdout);
+  assert.equal(two.baseline, 10);
+  for (const row of two.scenarios) {
+    const tasks = release.tasks.map(task => task.id === row.id ? { ...task, duration: row.reduced } : task);
+    assert.equal(row.duration, scheduleWorkflow({ ...release, tasks }, 2).duration);
+    assert.equal(row.saved, two.baseline - row.duration);
+  }
+});
