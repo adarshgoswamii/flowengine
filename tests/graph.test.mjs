@@ -297,3 +297,15 @@ test("peak demand merges simultaneous handoffs but preserves separate bursts", (
   assert.deepEqual(run(split), { duration: 10, peak: 2,
     windows: [{ start: 0, finish: 2 }, { start: 3, finish: 9 }] });
 });
+
+test("queue delay excludes upstream waits and uses the last parent at fan-in", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const workflow = { ...release, dependencies: [{before: 1, after: 3}, {before: 2, after: 3}] };
+  const run = n => spawnSync(process.execPath, [command, "--queue", String(n)],
+    { input: JSON.stringify(workflow), encoding: "utf8" });
+  const { jobs } = JSON.parse(run(1).stdout);
+  assert.deepEqual(jobs.find(job => job.id === 3), { id: 3, ready: 5, start: 12, wait: 7 });
+  assert.equal(jobs[0].wait, 7);
+  assert.ok(JSON.parse(run(4).stdout).jobs.every(job => job.wait === 0));
+  assert.equal(run(0).status, 1);
+});

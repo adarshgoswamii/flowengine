@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--workers N | --utilization N | --compare N | --deadline N | --timeout N | --peak | --halve] < workflow.json";
+const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --timeout N | --peak | --halve] < workflow.json";
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Every task needs a duration (positive integer in one common unit).");
   console.log("By default, output the unlimited-worker duration, a critical path, and task timing and slack.");
+  console.log("--queue N reports time spent waiting for a free runner after dependencies finish.");
   console.log("--workers N simulates N identical workers and reports each assignment and total duration.");
   console.log("--utilization N reports busy and idle worker time for a fixed pool.");
   console.log("--compare N compares runner counts from one to N, capped at the number of tasks.");
@@ -14,7 +15,7 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("--timeout N lists jobs exceeding a per-task limit and blocked dependents. Exit 2 on timeout.");
   console.log("--peak shows peak simultaneous jobs and the exact intervals for an earliest-start schedule.");
   console.log("--halve ranks individual task speedups by their effect on the unlimited-worker finish time.");
-} else if (args.length && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+} else if (args.length && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--queue", "--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -45,7 +46,8 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
       result = { deadline: count, criticalPathDuration, minimumWorkers: match?.workers ?? null,
         duration: match?.duration ?? null };
       if (!match) process.exitCode = 2;
-    } else if (args[0] === "--workers") result = scheduleWorkflow(workflow, count);
+    } else if (args[0] === "--queue") result = queueReport(workflow, count);
+    else if (args[0] === "--workers") result = scheduleWorkflow(workflow, count);
     else if (args[0] === "--utilization") result = utilization(workflow, count);
     else if (args[0] === "--peak") result = peakDemand(workflow);
     else if (args[0] === "--halve") result = rankSpeedups(workflow);
@@ -134,4 +136,20 @@ function peakDemand(workflow) {
     previous = time;
   }
   return { duration, peak, windows };
+}
+
+function queueReport(workflow, workers) {
+  const { assignments, duration } = scheduleWorkflow(workflow, workers);
+  const finish = new Map(assignments.map(job => [job.id, job.finish]));
+  const ready = new Map(assignments.map(job => [job.id, 0]));
+  // Compare against actual parent completions. Using unlimited-worker start
+  // times would charge a parent's queue delay to every descendant as well.
+  for (const { before, after } of workflow.dependencies) {
+    ready.set(after, Math.max(ready.get(after), finish.get(before)));
+  }
+  const jobs = assignments.map(({ id, start }) => ({
+    id, ready: ready.get(id), start, wait: start - ready.get(id),
+  }));
+  jobs.sort((a, b) => b.wait - a.wait || a.id - b.id);
+  return { workers, duration, jobs };
 }
