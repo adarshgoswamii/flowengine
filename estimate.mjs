@@ -35,7 +35,12 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
       // heuristic schedules can be non-monotonic, so binary search is unsafe.
       let match;
       if (count >= criticalPathDuration) {
-        for (let workers = 1; workers <= tasks.length; workers++) {
+        // One runner has at most count ticks. Two non-preemptive jobs longer
+        // than half the deadline cannot share one, even with no dependencies.
+        const work = workflow.tasks.reduce((sum, task) => sum + task.duration, 0);
+        const longJobs = workflow.tasks.filter(task => task.duration > count / 2).length;
+        const lowerBound = Math.max(Math.ceil(work / count), longJobs);
+        for (let workers = lowerBound; workers <= tasks.length; workers++) {
           const { duration } = scheduleWorkflow(workflow, workers);
           if (duration <= count) {
             match = { workers, duration };

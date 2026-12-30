@@ -326,3 +326,14 @@ test("bounded speedups account for jobs off the unlimited critical path", () => 
     assert.equal(row.saved, two.baseline - row.duration);
   }
 });
+
+test("deadline pruning preserves exact fits and indivisible long jobs", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  for (const [duration, expected] of [[5, 25], [6, 50], [2, 10]]) {
+    const tasks = Array.from({length: 50}, (_, i) => ({id: i+1, name: String(i), duration}));
+    const result = spawnSync(process.execPath, [command, "--deadline", "10"],
+      { input: JSON.stringify({tasks, dependencies: []}), encoding: "utf8" });
+    assert.equal(result.status, 0);
+    assert.equal(JSON.parse(result.stdout).minimumWorkers, expected);
+  }
+});
