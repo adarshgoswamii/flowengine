@@ -337,3 +337,19 @@ test("deadline pruning preserves exact fits and indivisible long jobs", () => {
     assert.equal(JSON.parse(result.stdout).minimumWorkers, expected);
   }
 });
+
+test("failover checks actual pool sizes, including a total outage", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [command, "--failover", ...args],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  assert.equal(run("3", "10").status, 0);
+  const fragile = run("2", "10");
+  assert.equal(fragile.status, 2);
+  assert.deepEqual(JSON.parse(fragile.stdout), { deadline: 10,
+    normal: { workers: 2, duration: 10, meetsDeadline: true },
+    degraded: { workers: 1, duration: 18, meetsDeadline: false } });
+  assert.equal(JSON.parse(run("1", "20").stdout).degraded.duration, null);
+  for (const args of [["2"], ["0","10"], ["2","1.5"], ["2","10","3"]]) {
+    assert.equal(run(...args).status, 1);
+  }
+});

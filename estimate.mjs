@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --timeout N | --peak | --halve [N]] < workflow.json";
+const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --failover WORKERS DEADLINE | --timeout N | --peak | --halve [N]] < workflow.json";
+const failover = args.length === 3 && args[0] === "--failover" &&
+  args.slice(1).every(value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)));
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Every task needs a duration (positive integer in one common unit).");
@@ -11,11 +13,12 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("--workers N simulates N identical workers and reports each assignment and total duration.");
   console.log("--utilization N reports busy and idle worker time for a fixed pool.");
   console.log("--compare N compares runner counts from one to N, capped at the number of tasks.");
+  console.log("--failover WORKERS DEADLINE checks normal and one-runner-down schedules. Exit 2 if either misses.");
   console.log("--deadline N finds the smallest simulated pool meeting a time budget. Exit 2 if impossible.");
   console.log("--timeout N lists jobs exceeding a per-task limit and blocked dependents. Exit 2 on timeout.");
   console.log("--peak shows peak simultaneous jobs and the exact intervals for an earliest-start schedule.");
   console.log("--halve ranks individual task speedups by time saved. Supply N to reschedule with N runners.");
-} else if (args.length && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--halve", "--queue", "--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+} else if (args.length && !failover && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--halve", "--queue", "--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -24,7 +27,18 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
     const workflow = JSON.parse(readFileSync(0, "utf8"));
     const count = Number(args[1]);
     let result;
-    if (args[0] === "--compare") result = compareWorkers(workflow, count);
+    if (failover) {
+      const deadline = Number(args[2]);
+      const scenario = workers => {
+        const duration = workers ? scheduleWorkflow(workflow, workers).duration : null;
+        return { workers, duration, meetsDeadline: duration !== null && duration <= deadline };
+      };
+      // Check both independently because scheduling priorities can change with contention.
+      const normal = scenario(count);
+      const degraded = scenario(count - 1);
+      result = { deadline, normal, degraded };
+      if (!normal.meetsDeadline || !degraded.meetsDeadline) process.exitCode = 2;
+    } else if (args[0] === "--compare") result = compareWorkers(workflow, count);
     else if (args[0] === "--timeout") {
       result = timeoutImpact(workflow, count);
       if (result.timedOut.length) process.exitCode = 2;

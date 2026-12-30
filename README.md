@@ -136,6 +136,14 @@ JSON
 for n in 1 2 3; do node estimate.mjs --workers "$n" < release-example.json; done
 ```
 
+### Can a release survive one offline runner?
+
+```sh
+node estimate.mjs --failover 3 10 < release-example.json
+```
+
+Three runners finish in 8 time units and two finish in 10. Both meet the deadline. Change the first argument to 2 and a single remaining runner needs 18. The command exits with 2 if either schedule misses, 1 for invalid input and 0 otherwise. Zero remaining runners produce a null duration. This models an outage before dispatch. It does not simulate interrupted jobs or retries.
+
 Run `node estimate.mjs --queue 2 < release-example.json` to see which jobs wait longest for a runner. Lint is ready at 0 but starts at 7. Test starts at 2 as soon as Build finishes, so its queue wait is zero. Waits can overlap across jobs and should not be summed to predict elapsed time.
 
 Run `node estimate.mjs --peak < release-example.json` to see when runners are busiest if every ready job starts immediately. The example needs three concurrent slots from time 0 up to time 3. At time 2, Test takes over Build’s slot. The report counts that slot once. Use `--deadline` to see whether delaying some jobs lets a smaller pool meet your target.
