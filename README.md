@@ -255,3 +255,14 @@ node estimate.mjs --timeout 6 < release-example.json
 ```
 
 Audit takes seven units and times out. Test takes exactly six and succeeds because queue time is excluded. Independent jobs continue. Each descendant of a failed dependency is blocked, even if it would also exceed the limit. This assumes no retries and no fail-fast cancellation. Exit codes are 0 for success, 2 for predicted timeouts and 1 for invalid inputs.
+
+### Which jobs can continue during an outage?
+
+Using the release example above, simulate an unavailable Build task.
+
+```sh
+node plan.mjs --outage 2 < release-example.json
+# {"unavailable":[2],"blocked":[{"id":3,"by":[2]}],"runnable":[[1,4]]}
+```
+
+Lint and Audit can proceed independently. Test requires Build. Pass comma-separated unavailable IDs to model simultaneous outages. Each blocked job lists every unavailable ancestor once, even when paths overlap. Explicitly unavailable tasks appear only in the first list and still propagate all upstream causes. Runnable stages assume a fresh run where every prerequisite is mandatory. This read-only simulation leaves saved runs unchanged.

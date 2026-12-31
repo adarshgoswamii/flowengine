@@ -105,3 +105,22 @@ test("explain selects a shortest directed dependency path and distinguishes miss
   assert.equal(why(1, 6).status, 1);
   assert.equal(why(0, 4).status, 1);
 });
+
+test("outages preserve independent branches and explain shared blockers at joins", () => {
+  const input = JSON.stringify({
+    tasks: [1,2,3,4,5,6,7].map(id => ({ id, name: String(id) })),
+    dependencies: [[1,3],[2,3],[3,4],[1,4],[5,6],[4,7],[6,7]].map(([before,after]) => ({before,after})),
+  });
+  const result = run(input, "--outage", "2,1");
+  assert.equal(result.status, 0);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    unavailable: [2,1], blocked: [3,4,7].map(id => ({id, by:[1,2]})), runnable: [[5],[6]],
+  });
+  const nested = JSON.parse(run(input, "--outage", "1,3").stdout);
+  assert.deepEqual(nested.blocked, [{id:4, by:[1,3]}, {id:7, by:[1,3]}]);
+  for (const ids of ["1,1","8","0","2,"]) {
+    const bad = run(input, "--outage", ids);
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, "");
+  }
+});

@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
 import { normalizeWorkflow, planWorkflow } from "./graph.mjs";
 
-const usage = "Usage: node plan.mjs [--why FROM TO | --dot | --redundant | --target ID[,ID...] | --impact ID[,ID...] | --resume ID[,ID...]] < workflow.json";
+const usage = "Usage: node plan.mjs [--outage IDs | --why FROM TO | --dot | --redundant | --target ID[,ID...] | --impact ID[,ID...] | --resume ID[,ID...]] < workflow.json";
 const args = process.argv.slice(2);
 const idList = args.length === 2 && /^[1-9]\d*(,[1-9]\d*)*$/.test(args[1]);
 const explain = args.length === 3 && args[0] === "--why" && args.slice(1).every(id => /^[1-9]\d*$/.test(id));
+const outage = idList && args[0] === "--outage";
 const resume = idList && args[0] === "--resume";
 const scoped = idList && ["--target", "--impact"].includes(args[0]);
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Reads JSON tasks and dependencies from stdin and prints parallel stages as JSON.");
+  console.log("  --outage IDs  Show unavailable tasks, blockers at each dependent and unaffected stages.");
   console.log("  --why FROM TO  Show a shortest dependency chain, or null if unrelated in this direction.");
   console.log("  --dot         Print the dependency graph in Graphviz DOT format.");
   console.log("  --target IDs  Plan comma-separated targets and their shared prerequisites.");
@@ -18,7 +20,7 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("  --redundant   Show dependencies implied by a longer path.");
   console.log("Invalid workflows, including invalid unrelated tasks, exit with status 1.");
   process.exitCode = 0;
-} else if (args.length && !explain && !resume && !scoped && !(args.length === 1 && ["--dot", "--redundant"].includes(args[0]))) {
+} else if (args.length && !explain && !outage && !resume && !scoped && !(args.length === 1 && ["--dot", "--redundant"].includes(args[0]))) {
   console.error(usage);
   process.exitCode = 1;
 } else {
@@ -35,6 +37,27 @@ function main() {
       const children = childIndex(workflow);
       if (!children.has(from) || !children.has(to)) throw new Error("Unknown task ID.");
       console.log(JSON.stringify({ path: shortestPath(children, from, to) }));
+    } else if (outage) {
+      const ids = args[1].split(",").map(Number);
+      const unavailable = new Set(ids);
+      const children = childIndex(workflow);
+      if (unavailable.size !== ids.length || ids.some(id => !children.has(id))) {
+        throw new Error("Unavailable IDs must be unique tasks in this workflow.");
+      }
+      // Every incoming edge has propagated its causes before a join is visited.
+      const causes = new Map(ids.map(id => [id, new Set([id])]));
+      const blocked = [];
+      for (const id of stages.flat()) {
+        const roots = causes.get(id);
+        if (!roots) continue;
+        if (!unavailable.has(id)) blocked.push({ id, by: [...roots].sort((a, b) => a - b) });
+        for (const child of children.get(id)) {
+          if (!causes.has(child)) causes.set(child, new Set());
+          for (const root of roots) causes.get(child).add(root);
+        }
+      }
+      const runnable = stages.map(stage => stage.filter(id => !causes.has(id))).filter(stage => stage.length);
+      console.log(JSON.stringify({ unavailable: ids, blocked, runnable }));
     } else if (resume) {
       const ids = args[1].split(",").map(Number);
       const done = new Set(ids);
