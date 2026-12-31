@@ -353,3 +353,13 @@ test("failover checks actual pool sizes, including a total outage", () => {
     assert.equal(run(...args).status, 1);
   }
 });
+
+test("reject edge controls before trimming names to match the saved-run API", () => {
+  const draft = name => ({ tasks: [{ id: 1, name }], dependencies: [] });
+  for (const control of ["\t", "\n", "\r", "\v", "\f"]) {
+    for (const name of [control + "Build", "Build" + control]) {
+      assert.throws(() => normalizeWorkflow(draft(name)), /name/);
+    }
+  }
+  assert.deepEqual(normalizeWorkflow(draft("\u00a0Build\ufeff")), draft("Build"));
+});

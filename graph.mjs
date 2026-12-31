@@ -6,8 +6,9 @@ export function normalizeWorkflow(value) {
   const ids = new Set();
   const names = new Set();
   const tasks = value.tasks.map(task => {
-    const name = typeof task?.name === "string" ? task.name.trim() : "";
-    if (!Number.isSafeInteger(task?.id) || task.id < 1 || !name || name.length > 60 || /[\p{Cc}\p{Cs}]/u.test(name)) {
+    const raw = typeof task?.name === "string" ? task.name : "";
+    const name = raw.trim();
+    if (!Number.isSafeInteger(task?.id) || task.id < 1 || !name || name.length > 60 || /[\p{Cc}\p{Cs}]/u.test(raw)) {
       throw new Error("Each task needs an ID and a name from 1 to 60 characters.");
     }
     if (ids.has(task.id) || names.has(name.toLowerCase())) throw new Error("Task IDs and names must be unique.");
