@@ -266,3 +266,13 @@ node plan.mjs --outage 2 < release-example.json
 ```
 
 Lint and Audit can proceed independently. Test requires Build. Pass comma-separated unavailable IDs to model simultaneous outages. Each blocked job lists every unavailable ancestor once, even when paths overlap. Explicitly unavailable tasks appear only in the first list and still propagate all upstream causes. Runnable stages assume a fresh run where every prerequisite is mandatory. This read-only simulation leaves saved runs unchanged.
+
+### Rebuild selected targets after a change
+
+With the release example above, suppose Build changed and only Test needs to be delivered.
+
+```sh
+node plan.mjs --rebuild 2 3 < release-example.json
+```
+
+This schedules Build then Test and excludes Lint and Audit. Both arguments accept comma-separated IDs. The planner intersects downstream invalidations with the prerequisites of the requested targets, then computes fresh parallel stages. The `cached` list shows required tasks whose outputs must already be valid. If any are unavailable, add them to the changed list or use `--target` for a clean build. An empty stage list means the targets can be reused.

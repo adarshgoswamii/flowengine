@@ -124,3 +124,18 @@ test("outages preserve independent branches and explain shared blockers at joins
     assert.equal(bad.stdout, "");
   }
 });
+
+test("incremental rebuild drops unrelated branches and promotes ready cached-input jobs", () => {
+  const input = JSON.stringify({
+    tasks: [1,2,3,4,5,6].map(id => ({ id, name: "Job " + id })),
+    dependencies: [[1,2],[2,3],[3,5],[4,5],[4,6]].map(([before,after]) => ({ before,after })),
+  });
+  const rebuild = (changed, targets) => run(input, "--rebuild", changed, targets);
+  assert.deepEqual(JSON.parse(rebuild("3,4","5").stdout), { stages: [[3,4],[5]], cached: [1,2] });
+  assert.deepEqual(JSON.parse(rebuild("6","3").stdout), { stages: [], cached: [1,2,3] });
+  assert.deepEqual(JSON.parse(rebuild("4","5,6").stdout), { stages: [[4],[5,6]], cached: [1,2,3] });
+  for (const result of [rebuild("0","3"), rebuild("9","3"), rebuild("1","8")]) {
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,"");
+  }
+});
