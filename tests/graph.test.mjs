@@ -363,3 +363,20 @@ test("reject edge controls before trimming names to match the saved-run API", ()
   }
   assert.deepEqual(normalizeWorkflow(draft("\u00a0Build\ufeff")), draft("Build"));
 });
+
+test("resilient sizing checks adjacent capacities and allows an idle spare", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = (deadline, input = release) => spawnSync(process.execPath,
+    [command, "--resilient", deadline], { input: JSON.stringify(input), encoding: "utf8" });
+  const plan = run("10");
+  assert.equal(plan.status, 0);
+  assert.deepEqual(JSON.parse(plan.stdout), { deadline: 10, criticalPathDuration: 8,
+    minimumWorkers: 3, duration: 8, degradedDuration: 10 });
+  assert.equal(JSON.parse(run("8").stdout).minimumWorkers, 4);
+  const single = { tasks: [release.tasks[0]], dependencies: [] };
+  assert.equal(JSON.parse(run("3", single).stdout).minimumWorkers, 2);
+  const impossible = run("7");
+  assert.equal(impossible.status, 2);
+  assert.equal(JSON.parse(impossible.stdout).minimumWorkers, null);
+  assert.equal(run("0").status, 1);
+});

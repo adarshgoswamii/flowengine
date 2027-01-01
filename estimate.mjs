@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --failover WORKERS DEADLINE | --timeout N | --peak | --halve [N]] < workflow.json";
+const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --resilient N | --failover WORKERS DEADLINE | --timeout N | --peak | --halve [N]] < workflow.json";
 const failover = args.length === 3 && args[0] === "--failover" &&
   args.slice(1).every(value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)));
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
@@ -15,10 +15,11 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("--compare N compares runner counts from one to N, capped at the number of tasks.");
   console.log("--failover WORKERS DEADLINE checks normal and one-runner-down schedules. Exit 2 if either misses.");
   console.log("--deadline N finds the smallest simulated pool meeting a time budget. Exit 2 if impossible.");
+  console.log("--resilient N finds the smallest pool meeting the deadline with and without one offline runner.");
   console.log("--timeout N lists jobs exceeding a per-task limit and blocked dependents. Exit 2 on timeout.");
   console.log("--peak shows peak simultaneous jobs and the exact intervals for an earliest-start schedule.");
   console.log("--halve ranks individual task speedups by time saved. Supply N to reschedule with N runners.");
-} else if (args.length && !failover && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--halve", "--queue", "--workers", "--utilization", "--compare", "--deadline", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+} else if (args.length && !failover && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--halve", "--queue", "--workers", "--utilization", "--compare", "--deadline", "--resilient", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -43,7 +44,8 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
       result = timeoutImpact(workflow, count);
       if (result.timedOut.length) process.exitCode = 2;
     }
-    else if (args[0] === "--deadline") {
+    else if (["--deadline", "--resilient"].includes(args[0])) {
+      const resilient = args[0] === "--resilient";
       const { duration: criticalPathDuration, tasks } = estimateWorkflow(workflow);
       // Below the critical path no pool can succeed. Otherwise scan in order:
       // heuristic schedules can be non-monotonic, so binary search is unsafe.
@@ -54,16 +56,22 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
         const work = workflow.tasks.reduce((sum, task) => sum + task.duration, 0);
         const longJobs = workflow.tasks.filter(task => task.duration > count / 2).length;
         const lowerBound = Math.max(Math.ceil(work / count), longJobs);
-        for (let workers = lowerBound; workers <= tasks.length; workers++) {
+        // Reuse each normal schedule as the next pool's outage case.
+        // At most one spare beyond the task count can help.
+        let previous;
+        const limit = tasks.length + (resilient ? 1 : 0);
+        for (let workers = lowerBound; workers <= limit; workers++) {
           const { duration } = scheduleWorkflow(workflow, workers);
-          if (duration <= count) {
-            match = { workers, duration };
+          if (duration <= count && (!resilient || (previous !== undefined && previous <= count))) {
+            match = { workers, duration, degradedDuration: previous };
             break;
           }
+          previous = duration;
         }
       }
       result = { deadline: count, criticalPathDuration, minimumWorkers: match?.workers ?? null,
         duration: match?.duration ?? null };
+      if (resilient) result.degradedDuration = match?.degradedDuration ?? null;
       if (!match) process.exitCode = 2;
     } else if (args[0] === "--queue") result = queueReport(workflow, count);
     else if (args[0] === "--workers") result = scheduleWorkflow(workflow, count);
