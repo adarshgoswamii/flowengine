@@ -394,3 +394,20 @@ test("timing chain distinguishes runner contention from binding dependencies", (
     dependencies: [{ before: 2, after: 4 }, { before: 1, after: 4 }] };
   assert.deepEqual(trace(4, join).chain.map(job => job.id), [1, 4]);
 });
+
+test("retry simulation preserves dispatch priority and holds dependents until success", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const run = spawnSync(process.execPath, [command, "--retries", "2"],
+    { input: JSON.stringify(release), encoding: "utf8" });
+  assert.equal(run.status, 0);
+  assert.deepEqual(JSON.parse(run.stdout), { workers: 2, baseline: 10, scenarios: [
+    { id: 3, duration: 14, delay: 4 }, { id: 4, duration: 14, delay: 4 },
+    { id: 1, duration: 13, delay: 3 }, { id: 2, duration: 10, delay: 0 },
+  ] });
+  const retry = scheduleWorkflow(release, 2, 2);
+  assert.equal(retry.assignments.find(job => job.id === 3).start, 4);
+  assert.equal(scheduleWorkflow(release, 1, 4).assignments[0].id, 2);
+  assert.throws(() => scheduleWorkflow(release, 2, 99), /Unknown retry/);
+  assert.throws(() => scheduleWorkflow({ tasks: [{ id: 1, name: "X", duration: Number.MAX_SAFE_INTEGER }],
+    dependencies: [] }, 1, 1), /safe integer/);
+});

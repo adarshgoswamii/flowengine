@@ -174,11 +174,14 @@ export function estimateWorkflow(value) {
 }
 
 /** Simulate identical workers. Prioritize the longest remaining chain of work. */
-export function scheduleWorkflow(value, workers) {
+export function scheduleWorkflow(value, workers, retryId = undefined) {
   if (!Number.isSafeInteger(workers) || workers < 1) {
     throw new Error("Worker count must be a positive safe integer.");
   }
   const estimate = estimateWorkflow(value);
+  if (retryId !== undefined && !estimate.tasks.some(task => task.id === retryId)) {
+    throw new Error("Unknown retry task.");
+  }
   // The remaining chain length is estimate.duration - latestStart.
   const pending = estimate.tasks.sort((a, b) => a.latestStart - b.latestStart || a.id - b.id);
   const needed = new Map(pending.map(task => [task.id, 0]));
@@ -207,7 +210,11 @@ export function scheduleWorkflow(value, workers) {
       if (next === pending.length) break;
       const [task] = pending.splice(next, 1);
       const duration = task.earliestFinish - task.earliestStart;
-      slots[index] = { id: task.id, worker: index + 1, start: time, finish: time + duration };
+      // A late failure holds the same runner for an immediate retry. Dispatch
+      // priorities use the original estimates because the failure was unforeseen.
+      const finish = time + duration * (task.id === retryId ? 2 : 1);
+      if (!Number.isSafeInteger(finish)) throw new Error("Retry schedule exceeds safe integer range.");
+      slots[index] = { id: task.id, worker: index + 1, start: time, finish };
       assignments.push(slots[index]);
     }
     // A validated DAG always has a runnable or running task until fully assigned.

@@ -288,3 +288,16 @@ determine the finish at 8. Each step labels what immediately preceded it.
 A dependency wins a tie with a runner handoff, then the lowest task ID wins.
 This traces one continuous chain in the simulated schedule. Changing job durations
 can change dispatch order, so use `--halve 2` to test potential savings.
+
+### Which flaky job puts the deadline at risk?
+
+Run `node estimate.mjs --retries 2 < release-example.json`. Each scenario assumes
+one task fails at completion and succeeds on a full second attempt using the
+same runner immediately. The scheduler keeps its original priorities and waits
+for success before releasing dependent jobs. No real jobs run.
+
+With two runners, retrying Build still finishes the release at 10 because Test
+can finish while Lint runs. Retrying Audit pushes completion to 14, even though
+Audit itself takes 7 units. Lint can move to the runner freed by Test.
+The report orders timing changes by descending delay, then task ID.
+It excludes backoff, repeated failures and side effects.
