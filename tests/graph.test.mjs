@@ -380,3 +380,17 @@ test("resilient sizing checks adjacent capacities and allows an idle spare", () 
   assert.equal(JSON.parse(impossible.stdout).minimumWorkers, null);
   assert.equal(run("0").status, 1);
 });
+
+test("timing chain distinguishes runner contention from binding dependencies", () => {
+  const command = fileURLToPath(new URL("../estimate.mjs", import.meta.url));
+  const trace = (workers, input = release) => JSON.parse(spawnSync(process.execPath,
+    [command, "--chain", String(workers)], { input: JSON.stringify(input), encoding: "utf8" }).stdout);
+  const limited = trace(2);
+  assert.deepEqual(limited.chain.map(job => [job.id, job.cause]), [[4, "initial"], [1, "runner"]]);
+  assert.equal(limited.duration, 10);
+  assert.equal(limited.criticalPathDuration, 8);
+  assert.deepEqual(trace(3).chain.map(job => [job.id, job.cause]), [[2, "initial"], [3, "dependency"]]);
+  const join = { tasks: release.tasks.map(task => ({ ...task, duration: 1 })),
+    dependencies: [{ before: 2, after: 4 }, { before: 1, after: 4 }] };
+  assert.deepEqual(trace(4, join).chain.map(job => job.id), [1, 4]);
+});

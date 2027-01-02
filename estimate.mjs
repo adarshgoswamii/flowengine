@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { estimateWorkflow, scheduleWorkflow } from "./graph.mjs";
 
 const args = process.argv.slice(2);
-const usage = "Usage: node estimate.mjs [--queue N | --workers N | --utilization N | --compare N | --deadline N | --resilient N | --failover WORKERS DEADLINE | --timeout N | --peak | --halve [N]] < workflow.json";
+const usage = "Usage: node estimate.mjs [--chain N | --queue N | --workers N | --utilization N | --compare N | --deadline N | --resilient N | --failover WORKERS DEADLINE | --timeout N | --peak | --halve [N]] < workflow.json";
 const failover = args.length === 3 && args[0] === "--failover" &&
   args.slice(1).every(value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)));
 if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log(usage);
   console.log("Every task needs a duration (positive integer in one common unit).");
   console.log("By default, output the unlimited-worker duration, a critical path, and task timing and slack.");
+  console.log("--chain N traces the final job back through dependencies and runner handoffs.");
   console.log("--queue N reports time spent waiting for a free runner after dependencies finish.");
   console.log("--workers N simulates N identical workers and reports each assignment and total duration.");
   console.log("--utilization N reports busy and idle worker time for a fixed pool.");
@@ -19,7 +20,7 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
   console.log("--timeout N lists jobs exceeding a per-task limit and blocked dependents. Exit 2 on timeout.");
   console.log("--peak shows peak simultaneous jobs and the exact intervals for an earliest-start schedule.");
   console.log("--halve ranks individual task speedups by time saved. Supply N to reschedule with N runners.");
-} else if (args.length && !failover && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--halve", "--queue", "--workers", "--utilization", "--compare", "--deadline", "--resilient", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
+} else if (args.length && !failover && !(args.length === 1 && ["--peak", "--halve"].includes(args[0])) && !(args.length === 2 && ["--halve", "--chain", "--queue", "--workers", "--utilization", "--compare", "--deadline", "--resilient", "--timeout"].includes(args[0]) && /^[1-9]\d*$/.test(args[1])
     && Number.isSafeInteger(Number(args[1])))) {
   console.error(usage);
   process.exitCode = 1;
@@ -73,7 +74,8 @@ if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
         duration: match?.duration ?? null };
       if (resilient) result.degradedDuration = match?.degradedDuration ?? null;
       if (!match) process.exitCode = 2;
-    } else if (args[0] === "--queue") result = queueReport(workflow, count);
+    } else if (args[0] === "--chain") result = timingChain(workflow, count);
+    else if (args[0] === "--queue") result = queueReport(workflow, count);
     else if (args[0] === "--workers") result = scheduleWorkflow(workflow, count);
     else if (args[0] === "--utilization") result = utilization(workflow, count);
     else if (args[0] === "--peak") result = peakDemand(workflow);
@@ -181,4 +183,32 @@ function queueReport(workflow, workers) {
   }));
   jobs.sort((a, b) => b.wait - a.wait || a.id - b.id);
   return { workers, duration, jobs };
+}
+
+function timingChain(workflow, workers) {
+  const { duration, criticalPathDuration, assignments } = scheduleWorkflow(workflow, workers);
+  const jobs = new Map(assignments.map(job => [job.id, job]));
+  const predecessor = new Map();
+  const previous = new Map();
+  for (const job of assignments) {
+    const prior = previous.get(job.worker);
+    if (prior?.finish === job.start) predecessor.set(job.id, { id: prior.id, cause: "runner" });
+    previous.set(job.worker, job);
+  }
+  // Prefer a binding dependency over coincident slot reuse. Resolve ties by ID.
+  for (const { before, after } of workflow.dependencies) {
+    if (jobs.get(before).finish !== jobs.get(after).start) continue;
+    const prior = predecessor.get(after);
+    if (prior?.cause !== "dependency" || before < prior.id) {
+      predecessor.set(after, { id: before, cause: "dependency" });
+    }
+  }
+  let job = assignments.filter(item => item.finish === duration).sort((a, b) => a.id - b.id)[0];
+  const chain = [];
+  while (job) {
+    const prior = predecessor.get(job.id);
+    chain.push({ ...job, cause: prior?.cause ?? "initial" });
+    job = prior && jobs.get(prior.id);
+  }
+  return { workers, duration, criticalPathDuration, chain: chain.reverse() };
 }

@@ -278,3 +278,13 @@ node plan.mjs --rebuild 2 3 < release-example.json
 ```
 
 This schedules Build then Test and excludes Lint and Audit. Both arguments accept comma-separated IDs. The planner intersects downstream invalidations with the prerequisites of the requested targets, then computes fresh parallel stages. The `cached` list shows required tasks whose outputs must already be valid. If any are unavailable, add them to the changed list or use `--target` for a clean build. An empty stage list means the targets can be reused.
+
+### What determined the release finish time?
+
+Run `node estimate.mjs --chain 2 < release-example.json` after creating the example above.
+Audit holds runner 2 until time 7. Lint takes that slot and ends at 10, two units
+after the unlimited-runner critical path. With three runners, Build and Test
+determine the finish at 8. Each step labels what immediately preceded it.
+A dependency wins a tie with a runner handoff, then the lowest task ID wins.
+This traces one continuous chain in the simulated schedule. Changing job durations
+can change dispatch order, so use `--halve 2` to test potential savings.
